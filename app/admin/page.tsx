@@ -42,8 +42,10 @@ import { PrepositionsPanel } from './prepositions-panel';
 import { ObjectsPanel } from './objects-panel';
 import { BulkLevelMover, SelectionCheckbox } from './bulk-level-mover';
 import { NounCasesPanel } from './noun-cases-panel';
+import { ConjugationPanel } from './conjugation-panel';
+import { conjugationGames } from '../practice/conjugation';
 
-const APP_VERSION = '0.50.0';
+const APP_VERSION = '0.50.1';
 const EMPTY_FORM = {
   phrase_before: '',
   target_word: '',
@@ -59,7 +61,8 @@ type GameKey =
   | 'verb_past'
   | 'prepositions'
   | 'room_objects'
-  | 'noun_cases';
+  | 'noun_cases'
+  | (typeof conjugationGames)[number]['key'];
 type CatalogGame = {
   game_key: GameKey;
   title: string;
@@ -391,7 +394,9 @@ export default function AdminPage() {
                       ? 'Was ist das? · Room objects'
                       : selectedGame === 'noun_cases'
                         ? 'Artikel & Kasus'
-                        : 'Games'}
+                        : (conjugationGames.find(
+                            ({ key }) => key === selectedGame,
+                          )?.title ?? 'Games')}
             </h1>
             <p className="mt-2 text-sm text-[#66736b]">
               {selectedGame
@@ -524,6 +529,15 @@ export default function AdminPage() {
               count={`${nounCases.length} exercises`}
               onClick={() => chooseGame('noun_cases')}
             />
+            {conjugationGames.map(({ key, title }) => (
+              <GameButton
+                key={key}
+                title={title}
+                meta="Grammar"
+                count="Shared verb list"
+                onClick={() => chooseGame(key)}
+              />
+            ))}
           </div>
         ) : (
           <div className="mt-8">
@@ -629,6 +643,9 @@ export default function AdminPage() {
                   await load(user, contentLevel);
                 }}
               />
+            ) : selectedGame === 'conjugation_present' ||
+              selectedGame === 'conjugation_past' ? (
+              <ConjugationPanel key={contentLevel} level={contentLevel} />
             ) : selectedGame === 'noun_cases' ? (
               <NounCasesPanel
                 items={nounCases}
