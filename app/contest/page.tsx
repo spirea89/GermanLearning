@@ -31,7 +31,7 @@ import {
   usernameError,
 } from '@/lib/username-auth';
 
-const APP_VERSION = '0.49.0',
+const APP_VERSION = '0.50.0',
   STORAGE = 'lernzeit-active-contest';
 type MapType = 'germany' | 'vienna';
 type StartMode = 'now' | 'later';
@@ -65,6 +65,7 @@ type QuestionData = {
   focus: string;
   translation: string;
   answer_labels: string[];
+  choices?: string[];
   image_url?: string;
   crop?: { x: number; y: number; width: number; height: number };
 };
@@ -261,6 +262,7 @@ export default function ContestPage() {
         .eq('level', level)
         .eq('active', true)
         .limit(1),
+      supabase.from('conjugation_questions').select('game_key').eq('level', level),
     ]).then(
       ([
         gamesResult,
@@ -269,6 +271,7 @@ export default function ContestPage() {
         verbsResult,
         objectsResult,
         nounCasesResult,
+        conjugationResult,
       ]) => {
         if (cancelled) return;
         const verbs = verbsResult.data ?? [];
@@ -286,6 +289,8 @@ export default function ContestPage() {
         if (hasCompleteSentences) contentAvailable.add('verb_past_sentences');
         if (objectsResult.data?.length) contentAvailable.add('room_objects');
         if (nounCasesResult.data?.length) contentAvailable.add('noun_cases');
+        for (const row of conjugationResult.data ?? [])
+          contentAvailable.add(row.game_key);
 
         const available = ((gamesResult.data ?? []) as CatalogGame[])
           .filter((game) => game.levels.includes(level))
@@ -1185,7 +1190,18 @@ function Battle({
                   </>
                 )}
                 <div className="mt-8 space-y-3">
-                  {!feedback &&
+                  {!feedback && shown.question.choices ? (
+                    <fieldset className="grid gap-2 sm:grid-cols-2">
+                      <legend className="mb-2">Choose the correct form</legend>
+                      {shown.question.choices.map((choice) => (
+                        <label key={choice} className="flex items-center gap-3 rounded-xl border p-3">
+                          <input type="radio" name="conjugation-answer" disabled={busy}
+                            checked={answers[0] === choice} onChange={() => setAnswers([choice])} />
+                          {choice}
+                        </label>
+                      ))}
+                    </fieldset>
+                  ) : !feedback &&
                     shown.question.answer_labels.map((label, i) => (
                       <Field key={label} label={label}>
                         <Input

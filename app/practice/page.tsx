@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { supabase } from '@/lib/supabase';
 import { RoomExplorer3D } from './room-explorer-3d';
+import { ConjugationPractice, conjugationGames, type ConjugationQuestion } from './conjugation';
 import { HouseBuilder, customRoomsToItems } from './house-builder';
 import { InventoryObjectPreview } from './inventory-object-preview';
 import type { HouseLevel, UserHouseRoom } from '@/lib/house-inventory';
@@ -40,7 +41,7 @@ import {
   type VerbGameItem,
 } from '@/lib/game-content';
 
-const APP_VERSION = '0.49.0';
+const APP_VERSION = '0.50.0';
 type GameKey =
   | 'opposites'
   | 'verb_past'
@@ -127,6 +128,9 @@ function HighlightedSentence({
 }
 
 export default function PracticePage() {
+  const [conjugationRound, setConjugationRound] = useState<ConjugationQuestion[]>([]);
+  const [conjugationError, setConjugationError] = useState('');
+  const [conjugationLoading, setConjugationLoading] = useState(false);
   const [opposites, setOpposites] = useState<GameItem[]>(FALLBACK_GAME_ITEMS),
     [oppositeSequence, setOppositeSequence] =
       useState<GameItem[]>(FALLBACK_GAME_ITEMS),
@@ -282,7 +286,7 @@ export default function PracticePage() {
     return () => data.subscription.unsubscribe();
   }, []);
   useEffect(() => {
-    if (!game || !user) {
+    if ((!game && !conjugationRound.length) || !user) {
       lastTickRef.current = null;
       return;
     }
@@ -301,7 +305,7 @@ export default function PracticePage() {
       document.removeEventListener('visibilitychange', visibility);
       void flushPracticeTime();
     };
-  }, [game, user]);
+  }, [game, user, conjugationRound]);
   async function loadTodayTotal(userId: string) {
     const today = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Europe/Vienna',
@@ -440,7 +444,10 @@ export default function PracticePage() {
   return (
     <main className="min-h-screen bg-[#f5f7f2] text-[#17221b]">
       <Header />
-      {!game ? (
+      {conjugationRound.length ? (
+        <ConjugationPractice questions={conjugationRound} stop={() => setConjugationRound([])} />
+      ) : !game ? (
+        <>
         <Catalog
           opposites={opposites}
           verbs={verbs}
@@ -458,6 +465,40 @@ export default function PracticePage() {
           startRoomObjects={startRoomObjects}
           startNounCases={startNounCases}
         />
+        <section className="mx-auto grid max-w-6xl gap-5 px-5 pb-10 md:grid-cols-2 md:px-8">
+          {conjugationGames.map(({key, title}) => (
+            <GameCard key={key} title={title} meta="B1 · Grammar"
+              description="Type the correct verb form for the person and tense shown.">
+              <Button disabled={conjugationLoading} onClick={async () => {
+                setConjugationLoading(true);
+                setConjugationError('');
+                const questions: ConjugationQuestion[] = [];
+                let failed = false;
+                for (let offset = 0; ; offset += 500) {
+                  const { data, error } = await supabase.from('conjugation_questions')
+                    .select('verb,level,game_key,tense,pronoun,answer')
+                    .eq('game_key', key).eq('level', 'B1')
+                    .order('verb').order('tense').order('pronoun')
+                    .range(offset, offset + 499);
+                  if (error || !data) {
+                    failed = true;
+                    break;
+                  }
+                  questions.push(...data);
+                  if (data.length < 500) break;
+                }
+                setConjugationLoading(false);
+                if (failed || !questions.length) {
+                  setConjugationError('Exercises could not be loaded. Please try again.');
+                  return;
+                }
+                setConjugationRound(shuffle(questions).slice(0, 12));
+              }}>Play</Button>
+            </GameCard>
+          ))}
+          {conjugationError && <p role="alert">{conjugationError}</p>}
+        </section>
+        </>
       ) : game === 'room_objects' ? (
         <RoomExplorer
           items={roomObjects.filter((item) => item.level === practiceLevel)}
