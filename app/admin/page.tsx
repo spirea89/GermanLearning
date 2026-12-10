@@ -45,7 +45,7 @@ import { NounCasesPanel } from './noun-cases-panel';
 import { ConjugationPanel } from './conjugation-panel';
 import { conjugationGames } from '../practice/conjugation';
 
-const APP_VERSION = '0.50.1';
+const APP_VERSION = '0.50.2';
 const EMPTY_FORM = {
   phrase_before: '',
   target_word: '',

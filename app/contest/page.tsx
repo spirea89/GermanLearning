@@ -22,6 +22,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { supabase } from '@/lib/supabase';
+import { registerForOpenBattle } from '@/lib/join-open-battle';
 import { GERMANY_STATES } from '@/lib/germany-state-map';
 import { VIENNA_DISTRICTS } from '@/lib/vienna-district-map';
 import {
@@ -31,7 +32,7 @@ import {
   usernameError,
 } from '@/lib/username-auth';
 
-const APP_VERSION = '0.50.1',
+const APP_VERSION = '0.50.2',
   STORAGE = 'lernzeit-active-contest';
 type MapType = 'germany' | 'vienna';
 type StartMode = 'now' | 'later';
@@ -262,7 +263,10 @@ export default function ContestPage() {
         .eq('level', level)
         .eq('active', true)
         .limit(1),
-      supabase.from('conjugation_questions').select('game_key').eq('level', level),
+      supabase
+        .from('conjugation_questions')
+        .select('game_key')
+        .eq('level', level),
     ]).then(
       ([
         gamesResult,
@@ -404,19 +408,15 @@ export default function ContestPage() {
     await load(id);
   }
   async function joinOpen(id: string) {
+    if (!user || busy) return;
     setBusy(true);
     setMessage('');
-    const { data, error } = await supabase.rpc('join_open_contest', {
-      p_contest_id: id,
-      p_display_name: name,
-    });
+    const { id: joined, error } = await registerForOpenBattle(id, user);
     setBusy(false);
-    if (error) {
-      setMessage(error.message);
+    if (!joined) {
+      setMessage(error ?? 'Could not join this battle.');
       return;
     }
-    const joined = data as string;
-    localStorage.setItem(STORAGE, joined);
     setContestId(joined);
     await load(joined);
   }
@@ -838,7 +838,7 @@ export default function ContestPage() {
                       </Button>
                     ) : (
                       <Button
-                        disabled={busy || !name.trim()}
+                        disabled={busy}
                         onClick={() => void joinOpen(battle.id)}
                         className="bg-[#5b45a1]"
                       >
@@ -1194,14 +1194,23 @@ function Battle({
                     <fieldset className="grid gap-2 sm:grid-cols-2">
                       <legend className="mb-2">Choose the correct form</legend>
                       {shown.question.choices.map((choice) => (
-                        <label key={choice} className="flex items-center gap-3 rounded-xl border p-3">
-                          <input type="radio" name="conjugation-answer" disabled={busy}
-                            checked={answers[0] === choice} onChange={() => setAnswers([choice])} />
+                        <label
+                          key={choice}
+                          className="flex items-center gap-3 rounded-xl border p-3"
+                        >
+                          <input
+                            type="radio"
+                            name="conjugation-answer"
+                            disabled={busy}
+                            checked={answers[0] === choice}
+                            onChange={() => setAnswers([choice])}
+                          />
                           {choice}
                         </label>
                       ))}
                     </fieldset>
-                  ) : !feedback &&
+                  ) : (
+                    !feedback &&
                     shown.question.answer_labels.map((label, i) => (
                       <Field key={label} label={label}>
                         <Input
@@ -1214,7 +1223,8 @@ function Battle({
                           }}
                         />
                       </Field>
-                    ))}
+                    ))
+                  )}
                   {feedback ? (
                     <div className="space-y-3">
                       <div

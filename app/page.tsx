@@ -9,7 +9,6 @@ import {
   Gamepad2,
   LogIn,
   LogOut,
-  Play,
   Sparkles,
   Swords,
   Trophy,
@@ -19,13 +18,14 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { supabase } from '@/lib/supabase';
+import { registerForOpenBattle } from '@/lib/join-open-battle';
 import {
   signInWithUsername,
   signUpWithUsername,
   usernameError,
 } from '@/lib/username-auth';
 
-const APP_VERSION = '0.50.1';
+const APP_VERSION = '0.50.2';
 type OpenBattle = {
   id: string;
   level: string;
@@ -34,6 +34,7 @@ type OpenBattle = {
   organizer_name: string;
   player_count: number;
   created_at: string;
+  is_organizer: boolean;
 };
 function scheduledLabel(value: string) {
   return new Intl.DateTimeFormat('en-GB', {
@@ -377,6 +378,8 @@ function BattleList({
   battles: OpenBattle[];
   loading: boolean;
 }) {
+  const [joining, setJoining] = useState<string | null>(null);
+  const [joinError, setJoinError] = useState('');
   if (!user)
     return (
       <div className="mt-5 rounded-2xl border border-dashed border-white/20 bg-black/10 p-8 text-center">
@@ -408,11 +411,29 @@ function BattleList({
     );
   return (
     <div className="mt-5 space-y-3">
+      {joinError && <p role="alert">{joinError}</p>}
       {battles.slice(0, 5).map((battle, index) => (
-        <a
-          href="./contest.html"
+        <button
+          type="button"
+          disabled={joining !== null}
+          onClick={async () => {
+            if (battle.is_organizer) {
+              window.location.assign(
+                `./contest.html?battle=${encodeURIComponent(battle.id)}`,
+              );
+              return;
+            }
+            setJoining(battle.id);
+            setJoinError('');
+            const result = await registerForOpenBattle(battle.id, user);
+            if (result.id) window.location.assign('./contest.html');
+            else {
+              setJoinError(result.error ?? 'Could not join this battle.');
+              setJoining(null);
+            }
+          }}
           key={battle.id}
-          className="group flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[.06] p-3 transition hover:border-[#d9ff59]/50 hover:bg-white/10"
+          className="group flex w-full items-center gap-3 rounded-2xl border border-white/10 bg-white/[.06] p-3 text-left transition hover:border-[#d9ff59]/50 hover:bg-white/10 disabled:opacity-70"
         >
           <span
             className={`grid size-11 shrink-0 place-items-center rounded-xl font-black ${index === 0 ? 'bg-[#d9ff59] text-[#171126]' : 'bg-[#6d4aff] text-white'}`}
@@ -432,11 +453,14 @@ function BattleList({
             <Users size={13} />
             {battle.player_count}/10
           </span>
-          <Play
-            size={17}
-            className="text-[#d9ff59] transition group-hover:translate-x-1"
-          />
-        </a>
+          <span className="text-sm font-bold">
+            {battle.is_organizer
+              ? 'Manage'
+              : joining === battle.id
+                ? 'Joining…'
+                : 'Join'}
+          </span>
+        </button>
       ))}
     </div>
   );
