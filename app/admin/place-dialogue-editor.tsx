@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { RestaurantDishes } from './restaurant-dishes';
 import { supabase } from '@/lib/supabase';
@@ -16,6 +16,7 @@ export function PlaceDialogueEditor() {
   const [draft, setDraft] = useState<Dialogue | null>(null);
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     let active = true;
     setDraft(null);
@@ -49,6 +50,57 @@ export function PlaceDialogueEditor() {
     setBusy(false);
     setStatus(error?.message ?? 'Conversation saved.');
   }
+  function exportFile() {
+    if (!validDialogue(draft)) return;
+    const blob = new Blob(
+      [JSON.stringify({ version: 1, kind, turns: draft }, null, 2)],
+      {
+        type: 'application/json',
+      },
+    );
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `lernzeit-${kind}-conversation.json`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  async function importFile(file: File) {
+    setBusy(true);
+    try {
+      if (file.size > 1_000_000) {
+        setStatus('Choose a conversation file smaller than 1 MB.');
+        return;
+      }
+      const imported = JSON.parse((await file.text()).replace(/^\uFEFF/, ''));
+      if (
+        imported?.version !== 1 ||
+        imported.kind !== kind ||
+        !validDialogue(imported.turns)
+      ) {
+        setStatus(
+          'Use a version 1 export for this place type. Every choice must link to an existing turn.',
+        );
+        return;
+      }
+      if (
+        !window.confirm(
+          'Replace the conversation currently in the editor? The published conversation will change only after you save.',
+        )
+      )
+        return;
+      setDraft(imported.turns);
+      setStatus(
+        'Conversation imported into the editor. Review it and select Save conversation to publish.',
+      );
+    } catch {
+      setStatus(
+        'Could not read the file. Choose a valid conversation JSON export.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <section className="space-y-4 rounded-xl border p-5">
       <RestaurantDishes />
@@ -71,6 +123,33 @@ export function PlaceDialogueEditor() {
       {status && <p role="status">{status}</p>}
       {draft !== null && (
         <>
+          <div className="flex flex-wrap gap-2">
+            <input
+              ref={fileInput}
+              type="file"
+              accept=".json,application/json"
+              hidden
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (file) void importFile(file);
+              }}
+            />
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => fileInput.current?.click()}
+            >
+              Import JSON
+            </Button>
+            <Button
+              variant="outline"
+              disabled={busy || !validDialogue(draft)}
+              onClick={exportFile}
+            >
+              Export JSON
+            </Button>
+          </div>
           <p>
             Edit the waiter’s lines and the player’s choices. The first turn is
             named <code>start</code>. Each choice links to its next turn. An
