@@ -6,6 +6,8 @@ import { RestaurantDishes } from './restaurant-dishes';
 import { supabase } from '@/lib/supabase';
 import {
   placeTypes,
+  dialogueKey,
+  restaurantTypes,
   readDialogue,
   validDialogue,
   type Dialogue,
@@ -13,6 +15,8 @@ import {
 
 export function PlaceDialogueEditor() {
   const [kind, setKind] = useState('restaurant');
+  const [restaurantType, setRestaurantType] = useState('');
+  const key = dialogueKey(kind, restaurantType);
   const [draft, setDraft] = useState<Dialogue | null>(null);
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
@@ -21,7 +25,7 @@ export function PlaceDialogueEditor() {
     let active = true;
     setDraft(null);
     setStatus('Loading…');
-    void readDialogue(kind).then(({ data, error }) => {
+    void readDialogue(key).then(({ data, error }) => {
       if (!active) return;
       setStatus(error?.message ?? '');
       if (!error)
@@ -34,7 +38,7 @@ export function PlaceDialogueEditor() {
     return () => {
       active = false;
     };
-  }, [kind]);
+  }, [key]);
   async function save() {
     if (draft === null || busy) return;
     if (!validDialogue(draft)) {
@@ -46,14 +50,26 @@ export function PlaceDialogueEditor() {
     setBusy(true);
     const { error } = await supabase
       .from('place_dialogues')
-      .upsert({ kind, turns: draft });
+      .upsert({ kind: key, turns: draft });
     setBusy(false);
     setStatus(error?.message ?? 'Conversation saved.');
   }
   function exportFile() {
     if (!validDialogue(draft)) return;
     const blob = new Blob(
-      [JSON.stringify({ version: 1, kind, turns: draft }, null, 2)],
+      [
+        JSON.stringify(
+          {
+            version: 2,
+            kind,
+            restaurantType:
+              kind === 'restaurant' ? restaurantType || null : null,
+            turns: draft,
+          },
+          null,
+          2,
+        ),
+      ],
       {
         type: 'application/json',
       },
@@ -61,7 +77,7 @@ export function PlaceDialogueEditor() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `lernzeit-${kind}-conversation.json`;
+    link.download = `lernzeit-${key.replace(':', '-')}-conversation.json`;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
@@ -74,12 +90,14 @@ export function PlaceDialogueEditor() {
       }
       const imported = JSON.parse((await file.text()).replace(/^\uFEFF/, ''));
       if (
-        imported?.version !== 1 ||
+        ![1, 2].includes(imported?.version) ||
         imported.kind !== kind ||
+        (imported.version === 1 ? '' : (imported.restaurantType ?? '')) !==
+          (kind === 'restaurant' ? restaurantType : '') ||
         !validDialogue(imported.turns)
       ) {
         setStatus(
-          'Use a version 1 export for this place type. Every choice must link to an existing turn.',
+          'Use an export that matches the selected place and restaurant type. Every choice must link to an existing turn.',
         );
         return;
       }
@@ -120,9 +138,56 @@ export function PlaceDialogueEditor() {
           ))}
         </select>
       </label>
+      {kind === 'restaurant' && (
+        <label className="block">
+          Restaurant type
+          <select
+            className="ml-3 rounded-lg border px-3 py-2"
+            value={restaurantType}
+            disabled={busy}
+            onChange={(event) => setRestaurantType(event.target.value)}
+          >
+            <option value="">All restaurants (fallback)</option>
+            {restaurantTypes.map((type) => (
+              <option key={type} value={type}>
+                {type.replaceAll('_', ' ')}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {status && <p role="status">{status}</p>}
       {draft !== null && (
         <>
+          {kind === 'restaurant' && restaurantType && (
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={async () => {
+                if (
+                  !window.confirm(
+                    'Replace the editor draft with the general restaurant script?',
+                  )
+                )
+                  return;
+                setBusy(true);
+                try {
+                  const { data } = await readDialogue('restaurant');
+                  if (validDialogue(data?.turns)) {
+                    setDraft(data.turns);
+                    setStatus(
+                      'General script copied into the editor. Edit it and save to publish this restaurant type.',
+                    );
+                  } else
+                    setStatus('Could not load the general restaurant script.');
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              Copy general restaurant script
+            </Button>
+          )}
           <div className="flex flex-wrap gap-2">
             <input
               ref={fileInput}

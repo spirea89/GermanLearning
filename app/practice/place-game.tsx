@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase';
 import {
   placeTypes,
   readDialogue,
+  dialogueKey,
   validDialogue,
   type Dialogue,
 } from '@/lib/place-dialogues';
@@ -129,6 +130,7 @@ export function PlaceGame({ close }: { close: () => void }) {
     source_url: string;
   } | null>(null);
   const [dialogueKind, setDialogueKind] = useState<string>('restaurant');
+  const [themedDialogue, setThemedDialogue] = useState(false);
   const selectionRequest = useRef(0);
   const [attempt, setAttempt] = useState(0);
   const [dialogue, setDialogue] = useState<Dialogue | null>(null);
@@ -276,7 +278,21 @@ export function PlaceGame({ close }: { close: () => void }) {
   useEffect(() => {
     if (!place) return;
     let active = true;
-    void readDialogue(dialogueKind).then(({ data, error }) => {
+    const key = dialogueKey(
+      dialogueKind,
+      cuisine === 'restaurant' ? '' : cuisine,
+    );
+    async function load() {
+      if (key !== dialogueKind) {
+        const { data } = await readDialogue(key);
+        if (!active) return;
+        if (validDialogue(data?.turns)) {
+          setThemedDialogue(true);
+          setDialogue(data.turns);
+          return;
+        }
+      }
+      const { data, error } = await readDialogue(dialogueKind);
       if (!active) return;
       if (validDialogue(data?.turns)) setDialogue(data.turns);
       else
@@ -285,11 +301,12 @@ export function PlaceGame({ close }: { close: () => void }) {
             ? 'Could not load this conversation. Select the place again to retry.'
             : 'Practice for this type of place is coming soon.',
         );
-    });
+    }
+    void load();
     return () => {
       active = false;
     };
-  }, [place, dialogueKind, attempt]);
+  }, [place, dialogueKind, attempt, cuisine]);
   useEffect(() => {
     if (!selectedId || dialogueKind !== 'restaurant') return;
     let active = true;
@@ -320,13 +337,15 @@ export function PlaceGame({ close }: { close: () => void }) {
     setTurn('start');
     setHistory([]);
     setDialogue(null);
+    setThemedDialogue(false);
     setDialogueStatus('Loading conversation…');
     setAttempt((value) => value + 1);
   }
   const step = dialogue?.[turn];
   const menu =
     dialogueKind === 'restaurant' && turn === 'food' && step?.choices[0];
-  const dishes = verified?.dishes ?? practiceDishes[cuisine];
+  const dishes =
+    verified?.dishes ?? (themedDialogue ? undefined : practiceDishes[cuisine]);
   const choices =
     menu && dishes?.length
       ? dishes.map((dish) => ({ text: `${dish}, bitte.`, next: menu.next }))

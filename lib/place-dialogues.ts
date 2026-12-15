@@ -12,6 +12,24 @@ export const placeTypes = [
   ['supermarket', 'Grocery shops'],
 ] as const;
 
+export function dialogueKey(kind: string, restaurantType: string) {
+  return kind === 'restaurant' && restaurantType
+    ? `restaurant:${restaurantType}`
+    : kind;
+}
+
+export const restaurantTypes = [
+  'italian_restaurant',
+  'pizza_restaurant',
+  'mexican_restaurant',
+  'japanese_restaurant',
+  'indian_restaurant',
+  'chinese_restaurant',
+  'steak_house',
+  'seafood_restaurant',
+  'austrian_restaurant',
+];
+
 export function validDialogue(value: unknown): value is Dialogue {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const graph = value as Dialogue;
