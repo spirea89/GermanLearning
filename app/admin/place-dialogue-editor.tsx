@@ -121,7 +121,6 @@ export function PlaceDialogueEditor() {
   }
   return (
     <section className="space-y-4 rounded-xl border p-5">
-      <RestaurantDishes />
       <h2 className="text-xl font-semibold">Place conversations</h2>
       <label className="block">
         Place type
@@ -129,7 +128,10 @@ export function PlaceDialogueEditor() {
           className="ml-3 rounded-lg border px-3 py-2"
           value={kind}
           disabled={busy}
-          onChange={(event) => setKind(event.target.value)}
+          onChange={(event) => {
+            setRestaurantType('');
+            setKind(event.target.value);
+          }}
         >
           {placeTypes.map(([key, title]) => (
             <option key={key} value={key}>
@@ -156,6 +158,7 @@ export function PlaceDialogueEditor() {
           </select>
         </label>
       )}
+      {kind === 'restaurant' && <RestaurantDishes />}
       {status && <p role="status">{status}</p>}
       {draft !== null && (
         <>

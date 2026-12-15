@@ -387,7 +387,7 @@ export default function AdminPage() {
             </div>
             <h1 className="mt-2 text-3xl font-semibold tracking-[-0.035em]">
               {selectedGame === 'place_dialogues'
-                ? 'Talk to a Waiter'
+                ? 'Map Administration'
                 : selectedGame === 'opposites'
                   ? 'Find the Opposite'
                   : selectedGame === 'verb_past'
@@ -534,7 +534,7 @@ export default function AdminPage() {
               onClick={() => chooseGame('noun_cases')}
             />
             <GameButton
-              title="Talk to a Waiter"
+              title="Map Administration"
               meta="Conversation"
               count="Place dialogues"
               onClick={() => setSelectedGame('place_dialogues')}
