@@ -36,6 +36,11 @@ type Maps = {
   Marker: new (options: object) => Pin;
   places: {
     Place: {
+      new (options: { id: string }): {
+        displayName?: string;
+        types?: string[];
+        fetchFields(options: { fields: string[] }): Promise<unknown>;
+      };
       searchNearby(request: object): Promise<{
         places: {
           id: string;
@@ -104,6 +109,8 @@ export function PlaceGame({ close }: { close: () => void }) {
   const [lookupAttempt, setLookupAttempt] = useState(0);
   const [locationStatus, setLocationStatus] = useState('');
   const [place, setPlace] = useState('');
+  const [dialogueKind, setDialogueKind] = useState<string>('restaurant');
+  const selectionRequest = useRef(0);
   const [attempt, setAttempt] = useState(0);
   const [dialogue, setDialogue] = useState<Dialogue | null>(null);
   const [turn, setTurn] = useState('start');
@@ -170,13 +177,43 @@ export function PlaceGame({ close }: { close: () => void }) {
   useEffect(() => {
     if (!maps || !map.current) return;
     const listener = map.current.addListener('click', (event) => {
+      if (!event.placeId) return;
       const item = places.find((result) => result.id === event.placeId);
-      if (!item) return;
       event.stop();
-      select(item.name);
+      if (item) {
+        select(item.name);
+        return;
+      }
+      const request = ++selectionRequest.current;
+      const details = new maps.places.Place({ id: event.placeId });
+      setPlace('');
+      setDialogueStatus('Loading selected place…');
+      void details
+        .fetchFields({ fields: ['displayName', 'types'] })
+        .then(() => {
+          if (request !== selectionRequest.current) return;
+          const index = categories.findIndex((types) =>
+            types.some((type) => details.types?.includes(type)),
+          );
+          if (index >= 0)
+            select(
+              details.displayName || 'Selected place',
+              placeTypes[index][0],
+            );
+          else
+            setDialogueStatus(
+              'There is no conversation for this type of place yet.',
+            );
+        })
+        .catch(() => {
+          if (request === selectionRequest.current)
+            setDialogueStatus(
+              'Could not load this place. Try tapping it again or choose from the list.',
+            );
+        });
     });
     return () => listener.remove();
-  }, [maps, places, place, dialogue]);
+  }, [maps, places, kind]);
   useEffect(() => {
     if (!maps || !map.current || !local) return;
     const locationMarker = new maps.Marker({
@@ -217,7 +254,7 @@ export function PlaceGame({ close }: { close: () => void }) {
   useEffect(() => {
     if (!place) return;
     let active = true;
-    void readDialogue(kind).then(({ data, error }) => {
+    void readDialogue(dialogueKind).then(({ data, error }) => {
       if (!active) return;
       if (validDialogue(data?.turns)) setDialogue(data.turns);
       else
@@ -230,16 +267,16 @@ export function PlaceGame({ close }: { close: () => void }) {
     return () => {
       active = false;
     };
-  }, [place, kind, attempt]);
-  function select(name: string) {
+  }, [place, dialogueKind, attempt]);
+  function select(name: string, selectedKind: string = kind) {
+    selectionRequest.current++;
     setPlace(name);
+    setDialogueKind(selectedKind);
     setTurn('start');
     setHistory([]);
-    if (name !== place || !dialogue) {
-      setDialogue(null);
-      setDialogueStatus('Loading conversation…');
-      setAttempt((value) => value + 1);
-    }
+    setDialogue(null);
+    setDialogueStatus('Loading conversation…');
+    setAttempt((value) => value + 1);
   }
   const step = dialogue?.[turn];
   return (
@@ -288,7 +325,9 @@ export function PlaceGame({ close }: { close: () => void }) {
             aria-pressed={category === index}
             variant={category === index ? 'default' : 'outline'}
             onClick={() => {
+              selectionRequest.current++;
               setPlace('');
+              setDialogueStatus('');
               setCategory(index);
               setZoom(13);
             }}
@@ -303,6 +342,7 @@ export function PlaceGame({ close }: { close: () => void }) {
         aria-label={local ? 'Map near your location' : 'Map centered on Vienna'}
       />
       {status && <p role="status">{status}</p>}
+      {!place && dialogueStatus && <p role="status">{dialogueStatus}</p>}
       {status.startsWith('Nearby places are temporarily unavailable') && (
         <Button
           variant="outline"
@@ -341,7 +381,7 @@ export function PlaceGame({ close }: { close: () => void }) {
               ))}
               <p aria-live="polite">
                 <strong>
-                  {kind === 'restaurant' ? 'Kellner' : 'Personal'}:
+                  {dialogueKind === 'restaurant' ? 'Kellner' : 'Personal'}:
                 </strong>{' '}
                 {step.line}
               </p>
@@ -355,7 +395,9 @@ export function PlaceGame({ close }: { close: () => void }) {
                         ...history,
                         {
                           speaker:
-                            kind === 'restaurant' ? 'Kellner' : 'Personal',
+                            dialogueKind === 'restaurant'
+                              ? 'Kellner'
+                              : 'Personal',
                           line: step.line,
                         },
                         { speaker: 'Du', line: choice.text },
@@ -367,7 +409,9 @@ export function PlaceGame({ close }: { close: () => void }) {
                   </Button>
                 ))}
                 {!step.choices.length && (
-                  <Button onClick={() => select(place)}>Start again</Button>
+                  <Button onClick={() => select(place, dialogueKind)}>
+                    Start again
+                  </Button>
                 )}
               </div>
             </>
