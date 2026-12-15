@@ -336,7 +336,7 @@ export function PlaceGame({ close }: { close: () => void }) {
       <Button variant="outline" onClick={close}>
         All games
       </Button>
-      <h1 className="text-3xl font-semibold">Deutsch unterwegs</h1>
+      <h1 className="text-3xl font-semibold">Talk to a Waiter</h1>
       <div className="flex flex-wrap gap-2">
         <Button onClick={locate}>Use my location</Button>
         <Button

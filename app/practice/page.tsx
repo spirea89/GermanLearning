@@ -42,7 +42,7 @@ import {
   type VerbGameItem,
 } from '@/lib/game-content';
 
-const APP_VERSION = '0.51.2';
+const APP_VERSION = '0.51.3';
 type GameKey =
   | 'opposites'
   | 'verb_past'
@@ -470,7 +470,7 @@ export default function PracticePage() {
           startNounCases={startNounCases}
         />
         <section className="mx-auto grid max-w-6xl gap-5 px-5 pb-10 md:grid-cols-2 md:px-8">
-          <GameCard title="Deutsch unterwegs" meta="A1 · Conversation" description="Find a restaurant on the map and practise speaking with a waiter.">
+          <GameCard title="Talk to a Waiter" meta="A1 · Conversation" description="Find a restaurant on the map and practise speaking with a waiter.">
             <Button onClick={() => setPlaceGame(true)}>Open map</Button>
           </GameCard>
           {conjugationGames.map(({key, title}) => (
@@ -1196,7 +1196,7 @@ function Catalog({
       </p>
       <div className="mt-9 grid gap-5 lg:grid-cols-2">
         <GameCard
-          title="Finden Sie das Gegenteil"
+          title="Find the Opposite"
           meta={`Vocabulary · ${oppositeCount} exercises`}
           description="Enter the opposite of the highlighted word."
         >
@@ -1212,7 +1212,7 @@ function Catalog({
         </GameCard>
         <GameCard
           blue
-          title="Vergangenheitsformen der Verben"
+          title="Practice Past Tenses"
           meta={`Grammar · ${levelVerbs.length} verbs`}
           description="Practise Präteritum and Perfekt together, as forms or in real sentences."
         >
@@ -1228,18 +1228,18 @@ function Catalog({
             onClick={() => startVerbs('forms')}
             disabled={!levelVerbs.length}
           >
-            Mode 1 · Forms
+            Practice Verb Forms
           </Button>
           <Button
             onClick={() => startVerbs('sentences')}
             disabled={!contextCount}
             className="bg-[#2d3d63]"
           >
-            Mode 2 · Sentences ({contextCount})
+            Rewrite Sentences ({contextCount})
           </Button>
         </GameCard>
         <GameCard
-          title="Präpositionalobjekte"
+          title="Choose the Right Preposition"
           meta={`Grammar · ${prepositionCount} questions`}
           description="Practise prepositional forms and their cases."
         >
@@ -1255,7 +1255,7 @@ function Catalog({
         </GameCard>
         <GameCard
           blue
-          title="Was ist das?"
+          title="Name the Objects"
           meta={`Visual vocabulary · ${roomObjectCount} objects`}
           description="Walk through rooms, select objects, and discover their German names with der, die, or das."
         >
@@ -1270,7 +1270,7 @@ function Catalog({
           </Button>
         </GameCard>
         <GameCard
-          title="Artikel & Kasus"
+          title="Choose the Right Article"
           meta={`Grammar · ${nounCaseCount} sentence exercises`}
           description="Choose the correct article or possessive ending for Nominativ, Akkusativ, Dativ, and Genitiv."
         >

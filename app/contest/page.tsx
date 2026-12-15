@@ -32,7 +32,16 @@ import {
   usernameError,
 } from '@/lib/username-auth';
 
-const APP_VERSION = '0.51.2',
+const gameTitles: Record<string, string> = {
+  opposites: 'Find the Opposite',
+  prepositions: 'Choose the Right Preposition',
+  noun_cases: 'Choose the Right Article',
+  room_objects: 'Name the Objects',
+  conjugation_present: 'Conjugate Present-Tense Verbs',
+  conjugation_past: 'Conjugate Past-Tense Verbs',
+};
+
+const APP_VERSION = '0.51.3',
   STORAGE = 'lernzeit-active-contest';
 type MapType = 'germany' | 'vienna';
 type StartMode = 'now' | 'later';
@@ -304,17 +313,17 @@ export default function ContestPage() {
                   {
                     ...game,
                     game_key: 'verb_past_forms',
-                    title: 'Vergangenheitsformen · Verb forms',
+                    title: 'Past Tenses: Verb Forms',
                     category: 'Grammar · individual verbs',
                   },
                   {
                     ...game,
                     game_key: 'verb_past_sentences',
-                    title: 'Vergangenheitsformen · Complete sentences',
+                    title: 'Past Tenses: Rewrite Sentences',
                     category: 'Grammar · sentence transformation',
                   },
                 ]
-              : [game],
+              : [{ ...game, title: gameTitles[game.game_key] ?? game.title }],
           )
           .filter((game) => contentAvailable.has(game.game_key));
         setCatalogGames(available);
@@ -1147,7 +1156,11 @@ function Battle({
             shown && (
               <>
                 <div className="flex items-center justify-between gap-3 text-xs font-semibold uppercase tracking-wider text-[#6b55ad]">
-                  <span>{shown.question.title}</span>
+                  <span>{({
+                    'Gegenwart (Präsens)': 'Present Tense',
+                    'Mitvergangenheit (Präteritum)': 'Simple Past',
+                    'Vergangenheit (Perfekt)': 'Perfect Tense',
+                  } as Record<string, string>)[shown.question.title] ?? gameTitles[shown.question.game] ?? shown.question.title}</span>
                   <span className="flex items-center gap-3">
                     {!feedback && (
                       <span

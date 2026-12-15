@@ -25,7 +25,7 @@ import {
   usernameError,
 } from '@/lib/username-auth';
 
-const APP_VERSION = '0.51.2';
+const APP_VERSION = '0.51.3';
 type OpenBattle = {
   id: string;
   level: string;

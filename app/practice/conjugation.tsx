@@ -15,8 +15,8 @@ export type ConjugationQuestion = {
 };
 
 export const conjugationGames = [
-  { key: 'conjugation_present', title: 'Verben konjugieren · Gegenwart' },
-  { key: 'conjugation_past', title: 'Verben konjugieren · Mitvergangenheit & Vergangenheit' },
+  { key: 'conjugation_present', title: 'Conjugate Present-Tense Verbs' },
+  { key: 'conjugation_past', title: 'Conjugate Past-Tense Verbs' },
 ] as const;
 
 export function ConjugationPractice({ questions, stop }: {
@@ -32,7 +32,11 @@ export function ConjugationPractice({ questions, stop }: {
       <Button variant="outline" onClick={stop}>All games</Button>
       <article className="space-y-4 rounded-3xl border bg-white p-6">
         <p>{index + 1} / {questions.length} · {question.level}</p>
-        <h1 className="text-2xl font-semibold">{question.tense}</h1>
+        <h1 className="text-2xl font-semibold">{({
+          'Gegenwart (Präsens)': 'Present Tense',
+          'Mitvergangenheit (Präteritum)': 'Simple Past',
+          'Vergangenheit (Perfekt)': 'Perfect Tense',
+        } as Record<string, string>)[question.tense] ?? question.tense}</h1>
         <p className="text-xl">{question.pronoun} … ({question.verb})</p>
         <form className="space-y-3" onSubmit={(event) => {
           event.preventDefault();

@@ -46,7 +46,7 @@ import { PlaceDialogueEditor } from './place-dialogue-editor';
 import { ConjugationPanel } from './conjugation-panel';
 import { conjugationGames } from '../practice/conjugation';
 
-const APP_VERSION = '0.51.2';
+const APP_VERSION = '0.51.3';
 const EMPTY_FORM = {
   phrase_before: '',
   target_word: '',
@@ -290,7 +290,7 @@ export default function AdminPage() {
     );
     const blob = new Blob(
       [
-        `# Lernzeit · ${contentLevel} · Finden Sie das Gegenteil\n${header}\n${rows.join('\n')}\n`,
+        `# Lernzeit · ${contentLevel} · Find the Opposite\n${header}\n${rows.join('\n')}\n`,
       ],
       { type: 'text/plain;charset=utf-8' },
     );
@@ -387,17 +387,17 @@ export default function AdminPage() {
             </div>
             <h1 className="mt-2 text-3xl font-semibold tracking-[-0.035em]">
               {selectedGame === 'place_dialogues'
-                ? 'Deutsch unterwegs'
+                ? 'Talk to a Waiter'
                 : selectedGame === 'opposites'
-                  ? 'Finden Sie das Gegenteil'
+                  ? 'Find the Opposite'
                   : selectedGame === 'verb_past'
-                    ? 'Vergangenheitsformen der Verben'
+                    ? 'Practice Past Tenses'
                     : selectedGame === 'prepositions'
-                      ? 'Präpositionalobjekte'
+                      ? 'Choose the Right Preposition'
                       : selectedGame === 'room_objects'
-                        ? 'Was ist das? · Room objects'
+                        ? 'Name the Objects'
                         : selectedGame === 'noun_cases'
-                          ? 'Artikel & Kasus'
+                          ? 'Choose the Right Article'
                           : (conjugationGames.find(
                               ({ key }) => key === selectedGame,
                             )?.title ?? 'Games')}
@@ -504,37 +504,37 @@ export default function AdminPage() {
         ) : !selectedGame ? (
           <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <GameButton
-              title="Finden Sie das Gegenteil"
+              title="Find the Opposite"
               meta={`${gameCatalog.find((game) => game.game_key === 'opposites')?.levels.join(', ') || 'No levels'} · Vocabulary`}
               count={`${items.length} questions`}
               onClick={() => chooseGame('opposites')}
             />
             <GameButton
-              title="Vergangenheitsformen der Verben"
+              title="Practice Past Tenses"
               meta={`${gameCatalog.find((game) => game.game_key === 'verb_past')?.levels.join(', ') || 'No levels'} · Grammar`}
               count={`${verbs.length} verbs`}
               onClick={() => chooseGame('verb_past')}
             />
             <GameButton
-              title="Präpositionalobjekte"
+              title="Choose the Right Preposition"
               meta={`${gameCatalog.find((game) => game.game_key === 'prepositions')?.levels.join(', ') || 'No levels'} · Cases & prepositions`}
               count={`${prepositions.length} questions`}
               onClick={() => chooseGame('prepositions')}
             />
             <GameButton
-              title="Was ist das?"
+              title="Name the Objects"
               meta={`${gameCatalog.find((game) => game.game_key === 'room_objects')?.levels.join(', ') || 'No levels'} · Visual vocabulary`}
               count={`${roomObjects.length} objects`}
               onClick={() => chooseGame('room_objects')}
             />
             <GameButton
-              title="Artikel & Kasus"
+              title="Choose the Right Article"
               meta={`${gameCatalog.find((game) => game.game_key === 'noun_cases')?.levels.join(', ') || 'No levels'} · Grammar`}
               count={`${nounCases.length} exercises`}
               onClick={() => chooseGame('noun_cases')}
             />
             <GameButton
-              title="Deutsch unterwegs"
+              title="Talk to a Waiter"
               meta="Conversation"
               count="Place dialogues"
               onClick={() => setSelectedGame('place_dialogues')}
