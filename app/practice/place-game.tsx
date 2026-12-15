@@ -31,7 +31,7 @@ function project({ lat, lon }: Point, zoom: number) {
 export function PlaceGame({ close }: { close: () => void }) {
   const [center, setCenter] = useState<Point>(vienna);
   const [local, setLocal] = useState(false);
-  const [zoom, setZoom] = useState(14);
+  const [zoom, setZoom] = useState(13);
   const [category, setCategory] = useState(0);
   const [places, setPlaces] = useState<Place[]>([]);
   const [status, setStatus] = useState('');
@@ -50,7 +50,7 @@ export function PlaceGame({ close }: { close: () => void }) {
     const timeout = window.setTimeout(() => request.abort(), 15000);
     setPlaces([]);
     setStatus('Searching nearby places…');
-    const query = `[out:json][timeout:10];nwr(around:1200,${center.lat.toFixed(3)},${center.lon.toFixed(3)})${categories[category]}["name"];out center;`;
+    const query = `[out:json][timeout:10];nwr(around:1200,${center.lat.toFixed(3)},${center.lon.toFixed(3)})${categories[category]};out center;`;
     void fetch('https://overpass-api.de/api/interpreter', {
       method: 'POST',
       body: new URLSearchParams({ data: query }),
@@ -62,7 +62,7 @@ export function PlaceGame({ close }: { close: () => void }) {
           elements: {
             id: number;
             type: string;
-            tags: { name: string };
+            tags?: { name?: string; brand?: string };
             lat?: number;
             lon?: number;
             center?: Point;
@@ -80,7 +80,8 @@ export function PlaceGame({ close }: { close: () => void }) {
                     lat,
                     lon,
                     id: `${row.type}-${row.id}`,
-                    name: row.tags.name,
+                    name:
+                      row.tags?.name || row.tags?.brand || `Unnamed ${kind}`,
                   },
                 ];
           })
@@ -112,7 +113,7 @@ export function PlaceGame({ close }: { close: () => void }) {
       window.clearTimeout(timeout);
       request.abort();
     };
-  }, [center, category]);
+  }, [center, category, kind]);
   function locate() {
     if (!navigator.geolocation) {
       setLocationStatus('Location is unavailable. Showing Vienna.');
@@ -123,7 +124,7 @@ export function PlaceGame({ close }: { close: () => void }) {
       ({ coords }) => {
         setCenter({ lat: coords.latitude, lon: coords.longitude });
         setLocal(true);
-        setZoom(14);
+        setZoom(13);
         setLocationStatus('');
       },
       () =>
@@ -178,7 +179,7 @@ export function PlaceGame({ close }: { close: () => void }) {
           onClick={() => {
             setLocal(false);
             setCenter(vienna);
-            setZoom(14);
+            setZoom(13);
             setLocationStatus('');
           }}
         >
@@ -213,6 +214,7 @@ export function PlaceGame({ close }: { close: () => void }) {
             onClick={() => {
               setPlace('');
               setCategory(index);
+              setZoom(13);
             }}
           >
             {title}
@@ -257,13 +259,19 @@ export function PlaceGame({ close }: { close: () => void }) {
               title={item.name}
               aria-label={item.name}
               onClick={() => select(item.name)}
-              className="absolute grid size-8 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white bg-emerald-800 text-sm font-bold text-white focus:z-10"
+              className="group absolute flex size-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white bg-emerald-800 text-xs font-bold !text-white shadow-md hover:z-10 focus-visible:z-10 aria-pressed:z-10 aria-pressed:bg-blue-800"
+              aria-pressed={place === item.name}
               style={{
                 left: `calc(50% + ${wrapped}px)`,
                 top: `calc(50% + ${point.y - origin.y}px)`,
               }}
             >
               {index + 1}
+              <span
+                className={`pointer-events-none absolute left-full ml-1 max-w-36 truncate rounded bg-white px-1.5 py-0.5 !text-slate-950 shadow ${index < 6 ? '' : 'hidden group-hover:block group-focus-visible:block group-aria-pressed:block'}`}
+              >
+                {item.name}
+              </span>
             </button>
           );
         })}

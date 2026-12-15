@@ -46,7 +46,7 @@ import { PlaceDialogueEditor } from './place-dialogue-editor';
 import { ConjugationPanel } from './conjugation-panel';
 import { conjugationGames } from '../practice/conjugation';
 
-const APP_VERSION = '0.51.0';
+const APP_VERSION = '0.51.1';
 const EMPTY_FORM = {
   phrase_before: '',
   target_word: '',
