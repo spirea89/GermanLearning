@@ -23,19 +23,20 @@ type Coordinates = { lat: number; lng: number };
 type GoogleMap = {
   setCenter(point: Coordinates): void;
   setZoom(zoom: number): void;
+  addListener(
+    event: 'click',
+    callback: (event: { placeId?: string; stop(): void }) => void,
+  ): { remove(): void };
 };
 type Pin = {
   setMap(map: null): void;
-  addListener(event: string, callback: () => void): void;
 };
 type Maps = {
   Map: new (element: HTMLElement, options: object) => GoogleMap;
   Marker: new (options: object) => Pin;
   places: {
     Place: {
-      searchNearby(
-        request: object,
-      ): Promise<{
+      searchNearby(request: object): Promise<{
         places: {
           id: string;
           displayName: string;
@@ -125,7 +126,7 @@ export function PlaceGame({ close }: { close: () => void }) {
         map.current ??= new sdk.Map(mapElement.current, {
           center: point,
           zoom: 13,
-          clickableIcons: false,
+          clickableIcons: true,
           streetViewControl: false,
         });
         map.current.setCenter(point);
@@ -168,27 +169,31 @@ export function PlaceGame({ close }: { close: () => void }) {
   }, [maps, zoom]);
   useEffect(() => {
     if (!maps || !map.current) return;
-    const pins = places.map((item, index) => {
-      const pin = new maps.Marker({
-        map: map.current,
-        position: { lat: item.lat, lng: item.lon },
-        title: item.name,
-        label: String(index + 1),
-      });
-      pin.addListener('click', () => select(item.name));
-      return pin;
+    const listener = map.current.addListener('click', (event) => {
+      const item = places.find((result) => result.id === event.placeId);
+      if (!item) return;
+      event.stop();
+      select(item.name);
     });
-    if (local)
-      pins.push(
-        new maps.Marker({
-          map: map.current,
-          position: { lat: center.lat, lng: center.lon },
-          title: 'Your location',
-          label: '●',
-        }),
-      );
-    return () => pins.forEach((pin) => pin.setMap(null));
-  }, [maps, places, local, center, place, dialogue]);
+    return () => listener.remove();
+  }, [maps, places, place, dialogue]);
+  useEffect(() => {
+    if (!maps || !map.current || !local) return;
+    const locationMarker = new maps.Marker({
+      map: map.current,
+      position: { lat: center.lat, lng: center.lon },
+      title: 'Your location',
+      icon: {
+        path: 0,
+        scale: 7,
+        fillColor: '#2563eb',
+        fillOpacity: 1,
+        strokeColor: '#fff',
+        strokeWeight: 2,
+      },
+    });
+    return () => locationMarker.setMap(null);
+  }, [maps, local, center]);
   function locate() {
     if (!navigator.geolocation) {
       setLocationStatus('Location is unavailable. Showing Vienna.');
