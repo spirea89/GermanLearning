@@ -35,6 +35,7 @@ export function PlaceGame({ close }: { close: () => void }) {
   const [category, setCategory] = useState(0);
   const [places, setPlaces] = useState<Place[]>([]);
   const [status, setStatus] = useState('');
+  const [lookupAttempt, setLookupAttempt] = useState(0);
   const [locationStatus, setLocationStatus] = useState('');
   const [place, setPlace] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -51,9 +52,8 @@ export function PlaceGame({ close }: { close: () => void }) {
     setPlaces([]);
     setStatus('Searching nearby places…');
     const query = `[out:json][timeout:10];nwr(around:1200,${center.lat.toFixed(3)},${center.lon.toFixed(3)})${categories[category]};out center;`;
-    void fetch('https://overpass-api.de/api/interpreter', {
-      method: 'POST',
-      body: new URLSearchParams({ data: query }),
+    const params = new URLSearchParams({ data: query });
+    void fetch(`https://overpass.kumi.systems/api/interpreter?${params}`, {
       signal: request.signal,
     })
       .then(async (response) => {
@@ -113,7 +113,7 @@ export function PlaceGame({ close }: { close: () => void }) {
       window.clearTimeout(timeout);
       request.abort();
     };
-  }, [center, category, kind]);
+  }, [center, category, kind, lookupAttempt]);
   function locate() {
     if (!navigator.geolocation) {
       setLocationStatus('Location is unavailable. Showing Vienna.');
@@ -283,6 +283,11 @@ export function PlaceGame({ close }: { close: () => void }) {
         </a>
       </div>
       {status && <p role="status">{status}</p>}
+      {status.startsWith('Nearby places are temporarily unavailable') && (
+        <Button variant="outline" onClick={() => setLookupAttempt((value) => value + 1)}>
+          Retry nearby places
+        </Button>
+      )}
       <div className="flex flex-wrap gap-2">
         {places.map((item, index) => (
           <Button

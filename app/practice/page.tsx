@@ -42,7 +42,7 @@ import {
   type VerbGameItem,
 } from '@/lib/game-content';
 
-const APP_VERSION = '0.51.1';
+const APP_VERSION = '0.51.2';
 type GameKey =
   | 'opposites'
   | 'verb_past'
