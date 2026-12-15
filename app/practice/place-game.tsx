@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   placeTypes,
@@ -13,19 +13,84 @@ type Point = { lat: number; lon: number };
 type Place = Point & { id: string; name: string };
 const vienna = { lat: 48.208, lon: 16.373 };
 const categories = [
-  '["amenity"="restaurant"]',
-  '["tourism"="hotel"]',
-  '["shop"="mall"]',
-  '["shop"~"^(supermarket|convenience|greengrocer)$"]',
+  ['restaurant'],
+  ['hotel'],
+  ['shopping_mall'],
+  ['supermarket', 'grocery_store'],
 ];
-const size = 256;
-function project({ lat, lon }: Point, zoom: number) {
-  const scale = size * 2 ** zoom;
-  const sine = Math.sin((Math.max(-85, Math.min(85, lat)) * Math.PI) / 180);
-  return {
-    x: ((lon + 180) * scale) / 360,
-    y: (0.5 - Math.log((1 + sine) / (1 - sine)) / (4 * Math.PI)) * scale,
+
+type Coordinates = { lat: number; lng: number };
+type GoogleMap = {
+  setCenter(point: Coordinates): void;
+  setZoom(zoom: number): void;
+};
+type Pin = {
+  setMap(map: null): void;
+  addListener(event: string, callback: () => void): void;
+};
+type Maps = {
+  Map: new (element: HTMLElement, options: object) => GoogleMap;
+  Marker: new (options: object) => Pin;
+  places: {
+    Place: {
+      searchNearby(
+        request: object,
+      ): Promise<{
+        places: {
+          id: string;
+          displayName: string;
+          location: { lat(): number; lng(): number } | null;
+        }[];
+      }>;
+    };
+    SearchNearbyRankPreference: { DISTANCE: string };
   };
+};
+let loadingMaps: Promise<Maps> | undefined;
+function loadMaps() {
+  if (loadingMaps) return loadingMaps;
+  loadingMaps = (async () => {
+    const response = await fetch('./maps-config.json');
+    if (!response.ok) throw new Error('Map configuration unavailable');
+    const config = (await response.json()) as { key?: unknown };
+    const key = config.key;
+    if (typeof key !== 'string' || !key) throw new Error('Map key unavailable');
+    return new Promise<Maps>((resolve, reject) => {
+      const browser = window as Window & {
+        google?: { maps: Maps };
+        initLernzeitMaps?: () => void;
+        gm_authFailure?: () => void;
+      };
+      const script = document.createElement('script');
+      const timer = window.setTimeout(() => fail(), 15000);
+      function fail() {
+        window.clearTimeout(timer);
+        script.remove();
+        reject(new Error('Google Maps unavailable'));
+      }
+      browser.gm_authFailure = fail;
+      browser.initLernzeitMaps = () => {
+        window.clearTimeout(timer);
+        if (browser.google?.maps?.places) resolve(browser.google.maps);
+        else fail();
+      };
+      script.onerror = fail;
+      script.src =
+        'https://maps.googleapis.com/maps/api/js?' +
+        new URLSearchParams({
+          key,
+          libraries: 'places',
+          loading: 'async',
+          callback: 'initLernzeitMaps',
+          auth_referrer_policy: 'origin',
+        });
+      document.head.appendChild(script);
+    });
+  })().catch((error) => {
+    loadingMaps = undefined;
+    throw error;
+  });
+  return loadingMaps;
 }
 
 export function PlaceGame({ close }: { close: () => void }) {
@@ -46,74 +111,84 @@ export function PlaceGame({ close }: { close: () => void }) {
   );
   const [dialogueStatus, setDialogueStatus] = useState('');
   const kind = placeTypes[category][0];
+  const mapElement = useRef<HTMLDivElement>(null);
+  const map = useRef<GoogleMap | null>(null);
+  const [maps, setMaps] = useState<Maps | null>(null);
   useEffect(() => {
-    const request = new AbortController();
-    const timeout = window.setTimeout(() => request.abort(), 15000);
+    let active = true;
     setPlaces([]);
     setStatus('Searching nearby places…');
-    const query = `[out:json][timeout:10];nwr(around:1200,${center.lat.toFixed(3)},${center.lon.toFixed(3)})${categories[category]};out center;`;
-    const params = new URLSearchParams({ data: query });
-    void fetch(`https://overpass.kumi.systems/api/interpreter?${params}`, {
-      signal: request.signal,
-    })
-      .then(async (response) => {
-        if (!response.ok) throw new Error('Lookup failed');
-        const { elements } = (await response.json()) as {
-          elements: {
-            id: number;
-            type: string;
-            tags?: { name?: string; brand?: string };
-            lat?: number;
-            lon?: number;
-            center?: Point;
-          }[];
-        };
-        if (request.signal.aborted) return;
-        const result = elements
-          .flatMap((row) => {
-            const lat = row.center?.lat ?? row.lat,
-              lon = row.center?.lon ?? row.lon;
-            return lat == null || lon == null
-              ? []
-              : [
-                  {
-                    lat,
-                    lon,
-                    id: `${row.type}-${row.id}`,
-                    name:
-                      row.tags?.name || row.tags?.brand || `Unnamed ${kind}`,
-                  },
-                ];
-          })
-          .sort(
-            (a, b) =>
-              Math.hypot(
-                a.lat - center.lat,
-                (a.lon - center.lon) * Math.cos((center.lat * Math.PI) / 180),
-              ) -
-              Math.hypot(
-                b.lat - center.lat,
-                (b.lon - center.lon) * Math.cos((center.lat * Math.PI) / 180),
-              ),
-          )
-          .slice(0, 20);
-        setPlaces(result);
-        setStatus(result.length ? '' : 'No mapped places of this type nearby.');
+    void loadMaps()
+      .then(async (sdk) => {
+        if (!active || !mapElement.current) return;
+        const point = { lat: center.lat, lng: center.lon };
+        map.current ??= new sdk.Map(mapElement.current, {
+          center: point,
+          zoom: 13,
+          clickableIcons: false,
+          streetViewControl: false,
+        });
+        map.current.setCenter(point);
+        setMaps(sdk);
+        const result = await sdk.places.Place.searchNearby({
+          fields: ['id', 'displayName', 'location'],
+          locationRestriction: { center: point, radius: 1200 },
+          includedPrimaryTypes: categories[category],
+          maxResultCount: 20,
+          rankPreference: sdk.places.SearchNearbyRankPreference.DISTANCE,
+        });
+        if (!active) return;
+        const nearby = result.places.flatMap((item) =>
+          item.location
+            ? [
+                {
+                  id: item.id,
+                  name: item.displayName,
+                  lat: item.location.lat(),
+                  lon: item.location.lng(),
+                },
+              ]
+            : [],
+        );
+        setPlaces(nearby);
+        setStatus(nearby.length ? '' : 'No mapped places of this type nearby.');
       })
       .catch(() => {
-        if (!cancelled)
+        if (active)
           setStatus(
             'Nearby places are temporarily unavailable. You can still practise below.',
           );
-      })
-      .finally(() => window.clearTimeout(timeout));
-    let cancelled = false;
+      });
     return () => {
-      cancelled = true;
-      window.clearTimeout(timeout);
-      request.abort();
+      active = false;
     };
-  }, [center, category, kind, lookupAttempt]);
+  }, [center, category, lookupAttempt]);
+  useEffect(() => {
+    map.current?.setZoom(zoom);
+  }, [maps, zoom]);
+  useEffect(() => {
+    if (!maps || !map.current) return;
+    const pins = places.map((item, index) => {
+      const pin = new maps.Marker({
+        map: map.current,
+        position: { lat: item.lat, lng: item.lon },
+        title: item.name,
+        label: String(index + 1),
+      });
+      pin.addListener('click', () => select(item.name));
+      return pin;
+    });
+    if (local)
+      pins.push(
+        new maps.Marker({
+          map: map.current,
+          position: { lat: center.lat, lng: center.lon },
+          title: 'Your location',
+          label: '●',
+        }),
+      );
+    return () => pins.forEach((pin) => pin.setMap(null));
+  }, [maps, places, local, center, place, dialogue]);
   function locate() {
     if (!navigator.geolocation) {
       setLocationStatus('Location is unavailable. Showing Vienna.');
@@ -161,10 +236,6 @@ export function PlaceGame({ close }: { close: () => void }) {
       setAttempt((value) => value + 1);
     }
   }
-  const origin = project(center, zoom);
-  const tileX = Math.floor(origin.x / size),
-    tileY = Math.floor(origin.y / size);
-  const count = 2 ** zoom;
   const step = dialogue?.[turn];
   return (
     <section className="mx-auto max-w-6xl space-y-4 px-5 py-8">
@@ -222,69 +293,16 @@ export function PlaceGame({ close }: { close: () => void }) {
         ))}
       </div>
       <div
-        className="relative h-80 overflow-hidden rounded-xl border bg-slate-200"
+        ref={mapElement}
+        className="h-80 overflow-hidden rounded-xl border bg-slate-200"
         aria-label={local ? 'Map near your location' : 'Map centered on Vienna'}
-      >
-        {Array.from({ length: 35 }, (_, i) => {
-          const x = tileX + (i % 7) - 3,
-            y = tileY + Math.floor(i / 7) - 2;
-          if (y < 0 || y >= count) return null;
-          return (
-            <img
-              key={`${zoom}/${x}/${y}`}
-              alt=""
-              draggable={false}
-              width={size}
-              height={size}
-              className="pointer-events-none absolute max-w-none"
-              style={{
-                left: `calc(50% + ${x * size - origin.x}px)`,
-                top: `calc(50% + ${y * size - origin.y}px)`,
-              }}
-              src={`https://tile.openstreetmap.org/${zoom}/${((x % count) + count) % count}/${y}.png`}
-            />
-          );
-        })}
-        <span
-          className="absolute left-1/2 top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-blue-700"
-          title={local ? 'Your location' : 'Vienna'}
-        />
-        {places.map((item, index) => {
-          const point = project(item, zoom);
-          const dx = point.x - origin.x;
-          const wrapped = dx - Math.round(dx / (size * count)) * size * count;
-          return (
-            <button
-              key={item.id}
-              title={item.name}
-              aria-label={item.name}
-              onClick={() => select(item.name)}
-              className="group absolute flex size-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white bg-emerald-800 text-xs font-bold !text-white shadow-md hover:z-10 focus-visible:z-10 aria-pressed:z-10 aria-pressed:bg-blue-800"
-              aria-pressed={place === item.name}
-              style={{
-                left: `calc(50% + ${wrapped}px)`,
-                top: `calc(50% + ${point.y - origin.y}px)`,
-              }}
-            >
-              {index + 1}
-              <span
-                className={`pointer-events-none absolute left-full ml-1 max-w-36 truncate rounded bg-white px-1.5 py-0.5 !text-slate-950 shadow ${index < 6 ? '' : 'hidden group-hover:block group-focus-visible:block group-aria-pressed:block'}`}
-              >
-                {item.name}
-              </span>
-            </button>
-          );
-        })}
-        <a
-          className="absolute bottom-0 right-0 bg-white px-2 text-sm !text-black"
-          href="https://www.openstreetmap.org/copyright"
-        >
-          © OpenStreetMap contributors
-        </a>
-      </div>
+      />
       {status && <p role="status">{status}</p>}
       {status.startsWith('Nearby places are temporarily unavailable') && (
-        <Button variant="outline" onClick={() => setLookupAttempt((value) => value + 1)}>
+        <Button
+          variant="outline"
+          onClick={() => setLookupAttempt((value) => value + 1)}
+        >
           Retry nearby places
         </Button>
       )}
