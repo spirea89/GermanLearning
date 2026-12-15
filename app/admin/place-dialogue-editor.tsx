@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { RestaurantDishes } from './restaurant-dishes';
 import { supabase } from '@/lib/supabase';
 import {
   placeTypes,
@@ -50,6 +51,7 @@ export function PlaceDialogueEditor() {
   }
   return (
     <section className="space-y-4 rounded-xl border p-5">
+      <RestaurantDishes />
       <h2 className="text-xl font-semibold">Place conversations</h2>
       <label className="block">
         Place type
