@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { supabase } from '@/lib/supabase';
 import { RoomExplorer3D } from './room-explorer-3d';
+import { PlaceGame } from './place-game';
 import { ConjugationPractice, conjugationGames, type ConjugationQuestion } from './conjugation';
 import { HouseBuilder, customRoomsToItems } from './house-builder';
 import { InventoryObjectPreview } from './inventory-object-preview';
@@ -41,7 +42,7 @@ import {
   type VerbGameItem,
 } from '@/lib/game-content';
 
-const APP_VERSION = '0.50.2';
+const APP_VERSION = '0.51.0';
 type GameKey =
   | 'opposites'
   | 'verb_past'
@@ -128,6 +129,7 @@ function HighlightedSentence({
 }
 
 export default function PracticePage() {
+  const [placeGame, setPlaceGame] = useState(false);
   const [conjugationRound, setConjugationRound] = useState<ConjugationQuestion[]>([]);
   const [conjugationError, setConjugationError] = useState('');
   const [conjugationLoading, setConjugationLoading] = useState(false);
@@ -286,7 +288,7 @@ export default function PracticePage() {
     return () => data.subscription.unsubscribe();
   }, []);
   useEffect(() => {
-    if ((!game && !conjugationRound.length) || !user) {
+    if ((!game && !conjugationRound.length && !placeGame) || !user) {
       lastTickRef.current = null;
       return;
     }
@@ -305,7 +307,7 @@ export default function PracticePage() {
       document.removeEventListener('visibilitychange', visibility);
       void flushPracticeTime();
     };
-  }, [game, user, conjugationRound]);
+  }, [game, user, conjugationRound, placeGame]);
   async function loadTodayTotal(userId: string) {
     const today = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Europe/Vienna',
@@ -444,7 +446,9 @@ export default function PracticePage() {
   return (
     <main className="min-h-screen bg-[#f5f7f2] text-[#17221b]">
       <Header />
-      {conjugationRound.length ? (
+      {placeGame ? (
+        <PlaceGame close={() => setPlaceGame(false)} />
+      ) : conjugationRound.length ? (
         <ConjugationPractice questions={conjugationRound} stop={() => setConjugationRound([])} />
       ) : !game ? (
         <>
@@ -466,6 +470,9 @@ export default function PracticePage() {
           startNounCases={startNounCases}
         />
         <section className="mx-auto grid max-w-6xl gap-5 px-5 pb-10 md:grid-cols-2 md:px-8">
+          <GameCard title="Deutsch unterwegs" meta="A1 · Conversation" description="Find a restaurant on the map and practise speaking with a waiter.">
+            <Button onClick={() => setPlaceGame(true)}>Open map</Button>
+          </GameCard>
           {conjugationGames.map(({key, title}) => (
             <GameCard key={key} title={title} meta="B1 · Grammar"
               description="Type the correct verb form for the person and tense shown.">

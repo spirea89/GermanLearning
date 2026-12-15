@@ -42,10 +42,11 @@ import { PrepositionsPanel } from './prepositions-panel';
 import { ObjectsPanel } from './objects-panel';
 import { BulkLevelMover, SelectionCheckbox } from './bulk-level-mover';
 import { NounCasesPanel } from './noun-cases-panel';
+import { PlaceDialogueEditor } from './place-dialogue-editor';
 import { ConjugationPanel } from './conjugation-panel';
 import { conjugationGames } from '../practice/conjugation';
 
-const APP_VERSION = '0.50.2';
+const APP_VERSION = '0.51.0';
 const EMPTY_FORM = {
   phrase_before: '',
   target_word: '',
@@ -62,6 +63,7 @@ type GameKey =
   | 'prepositions'
   | 'room_objects'
   | 'noun_cases'
+  | 'place_dialogues'
   | (typeof conjugationGames)[number]['key'];
 type CatalogGame = {
   game_key: GameKey;
@@ -384,19 +386,21 @@ export default function AdminPage() {
               Administration
             </div>
             <h1 className="mt-2 text-3xl font-semibold tracking-[-0.035em]">
-              {selectedGame === 'opposites'
-                ? 'Finden Sie das Gegenteil'
-                : selectedGame === 'verb_past'
-                  ? 'Vergangenheitsformen der Verben'
-                  : selectedGame === 'prepositions'
-                    ? 'Präpositionalobjekte'
-                    : selectedGame === 'room_objects'
-                      ? 'Was ist das? · Room objects'
-                      : selectedGame === 'noun_cases'
-                        ? 'Artikel & Kasus'
-                        : (conjugationGames.find(
-                            ({ key }) => key === selectedGame,
-                          )?.title ?? 'Games')}
+              {selectedGame === 'place_dialogues'
+                ? 'Deutsch unterwegs'
+                : selectedGame === 'opposites'
+                  ? 'Finden Sie das Gegenteil'
+                  : selectedGame === 'verb_past'
+                    ? 'Vergangenheitsformen der Verben'
+                    : selectedGame === 'prepositions'
+                      ? 'Präpositionalobjekte'
+                      : selectedGame === 'room_objects'
+                        ? 'Was ist das? · Room objects'
+                        : selectedGame === 'noun_cases'
+                          ? 'Artikel & Kasus'
+                          : (conjugationGames.find(
+                              ({ key }) => key === selectedGame,
+                            )?.title ?? 'Games')}
             </h1>
             <p className="mt-2 text-sm text-[#66736b]">
               {selectedGame
@@ -529,6 +533,12 @@ export default function AdminPage() {
               count={`${nounCases.length} exercises`}
               onClick={() => chooseGame('noun_cases')}
             />
+            <GameButton
+              title="Deutsch unterwegs"
+              meta="Conversation"
+              count="Place dialogues"
+              onClick={() => setSelectedGame('place_dialogues')}
+            />
             {conjugationGames.map(({ key, title }) => (
               <GameButton
                 key={key}
@@ -552,73 +562,81 @@ export default function AdminPage() {
               <ArrowLeft size={16} />
               All games
             </button>
-            <section className="mb-5 rounded-2xl border border-[#dce3d9] bg-white p-5">
-              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                <div>
-                  <h2 className="font-semibold">Available language levels</h2>
+            {selectedGame !== 'place_dialogues' && (
+              <>
+                <section className="mb-5 rounded-2xl border border-[#dce3d9] bg-white p-5">
+                  <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                    <div>
+                      <h2 className="font-semibold">
+                        Available language levels
+                      </h2>
+                      <p className="mt-1 text-xs text-[#718077]">
+                        This controls where the game appears in battle setup.
+                      </p>
+                    </div>
+                    <Button
+                      onClick={() => void saveGameLevels()}
+                      className="bg-[#1f6f4a]"
+                    >
+                      <Save />
+                      Save levels
+                    </Button>
+                  </div>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {LEVELS.map((level) => (
+                      <button
+                        type="button"
+                        key={level}
+                        aria-pressed={gameLevels.includes(level)}
+                        onClick={() =>
+                          setGameLevels((current) =>
+                            current.includes(level)
+                              ? current.filter((value) => value !== level)
+                              : [...current, level],
+                          )
+                        }
+                        className={`rounded-xl border px-4 py-2 text-sm font-semibold ${gameLevels.includes(level) ? 'border-[#1f6f4a] bg-[#1f6f4a] text-white' : 'border-[#d6ddd5] bg-white text-[#59665e]'}`}
+                      >
+                        {level}
+                      </button>
+                    ))}
+                  </div>
+                  {levelMessage && (
+                    <p className="mt-3 text-xs text-[#42604d]">
+                      {levelMessage}
+                    </p>
+                  )}
+                </section>
+                <section className="mb-5 rounded-2xl border border-[#cfe2d4] bg-[#f7fbf8] p-5">
+                  <h2 className="font-semibold">Question content level</h2>
                   <p className="mt-1 text-xs text-[#718077]">
-                    This controls where the game appears in battle setup.
+                    Select a level to view, add, import, and export only that
+                    level’s questions. Existing B1 content stays unchanged.
                   </p>
-                </div>
-                <Button
-                  onClick={() => void saveGameLevels()}
-                  className="bg-[#1f6f4a]"
-                >
-                  <Save />
-                  Save levels
-                </Button>
-              </div>
-              <div className="mt-4 flex flex-wrap gap-2">
-                {LEVELS.map((level) => (
-                  <button
-                    type="button"
-                    key={level}
-                    aria-pressed={gameLevels.includes(level)}
-                    onClick={() =>
-                      setGameLevels((current) =>
-                        current.includes(level)
-                          ? current.filter((value) => value !== level)
-                          : [...current, level],
-                      )
-                    }
-                    className={`rounded-xl border px-4 py-2 text-sm font-semibold ${gameLevels.includes(level) ? 'border-[#1f6f4a] bg-[#1f6f4a] text-white' : 'border-[#d6ddd5] bg-white text-[#59665e]'}`}
-                  >
-                    {level}
-                  </button>
-                ))}
-              </div>
-              {levelMessage && (
-                <p className="mt-3 text-xs text-[#42604d]">{levelMessage}</p>
-              )}
-            </section>
-            <section className="mb-5 rounded-2xl border border-[#cfe2d4] bg-[#f7fbf8] p-5">
-              <h2 className="font-semibold">Question content level</h2>
-              <p className="mt-1 text-xs text-[#718077]">
-                Select a level to view, add, import, and export only that
-                level’s questions. Existing B1 content stays unchanged.
-              </p>
-              <div className="mt-4 flex flex-wrap gap-2">
-                {LEVELS.map((level) => (
-                  <button
-                    type="button"
-                    key={level}
-                    aria-pressed={contentLevel === level}
-                    onClick={() => {
-                      setContentLevel(level);
-                      setMessage('');
-                      setSelectedOppositeIds([]);
-                      void load(user, level);
-                    }}
-                    className={`rounded-xl border px-4 py-2 text-sm font-semibold ${contentLevel === level ? 'border-[#1f6f4a] bg-[#1f6f4a] text-white' : 'border-[#d6ddd5] bg-white text-[#59665e]'}`}
-                  >
-                    {level}
-                  </button>
-                ))}
-              </div>
-              <p className="mt-3 text-xs font-medium text-[#42604d]">
-                Showing {contentLevel} content.
-              </p>
-            </section>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {LEVELS.map((level) => (
+                      <button
+                        type="button"
+                        key={level}
+                        aria-pressed={contentLevel === level}
+                        onClick={() => {
+                          setContentLevel(level);
+                          setMessage('');
+                          setSelectedOppositeIds([]);
+                          void load(user, level);
+                        }}
+                        className={`rounded-xl border px-4 py-2 text-sm font-semibold ${contentLevel === level ? 'border-[#1f6f4a] bg-[#1f6f4a] text-white' : 'border-[#d6ddd5] bg-white text-[#59665e]'}`}
+                      >
+                        {level}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-3 text-xs font-medium text-[#42604d]">
+                    Showing {contentLevel} content.
+                  </p>
+                </section>
+              </>
+            )}
             {selectedGame === 'verb_past' ? (
               <VerbsPanel
                 items={verbs}
@@ -646,6 +664,8 @@ export default function AdminPage() {
             ) : selectedGame === 'conjugation_present' ||
               selectedGame === 'conjugation_past' ? (
               <ConjugationPanel key={contentLevel} level={contentLevel} />
+            ) : selectedGame === 'place_dialogues' ? (
+              <PlaceDialogueEditor />
             ) : selectedGame === 'noun_cases' ? (
               <NounCasesPanel
                 items={nounCases}

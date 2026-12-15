@@ -1,0 +1,40 @@
+import { supabase } from './supabase';
+
+export type Dialogue = Record<
+  string,
+  { line: string; choices: { text: string; next: string }[] }
+>;
+
+export const placeTypes = [
+  ['restaurant', 'Restaurants'],
+  ['hotel', 'Hotels'],
+  ['mall', 'Shopping malls'],
+  ['supermarket', 'Grocery shops'],
+] as const;
+
+export function validDialogue(value: unknown): value is Dialogue {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const graph = value as Dialogue;
+  if (!Object.hasOwn(graph, 'start')) return false;
+  return Object.values(graph).every(
+    (turn) =>
+      typeof turn?.line === 'string' &&
+      !!turn.line.trim() &&
+      Array.isArray(turn.choices) &&
+      turn.choices.every(
+        (choice) =>
+          typeof choice?.text === 'string' &&
+          !!choice.text.trim() &&
+          typeof choice.next === 'string' &&
+          Object.hasOwn(graph, choice.next),
+      ),
+  );
+}
+
+export function readDialogue(kind: string) {
+  return supabase
+    .from('place_dialogues')
+    .select('turns')
+    .eq('kind', kind)
+    .maybeSingle();
+}
