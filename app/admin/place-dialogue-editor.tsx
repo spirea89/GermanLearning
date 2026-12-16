@@ -60,7 +60,21 @@ export function PlaceDialogueEditor() {
           {
             version: 3,
             kind,
-            turns: draft,
+            turns:
+              kind === 'restaurant'
+                ? Object.fromEntries(
+                    Object.entries(draft).map(([id, turn]) => [
+                      id,
+                      {
+                        ...turn,
+                        choices: turn.choices.map((choice) => ({
+                          ...choice,
+                          restaurantType: choice.restaurantType ?? null,
+                        })),
+                      },
+                    ]),
+                  )
+                : draft,
           },
           null,
           2,
@@ -168,8 +182,9 @@ export function PlaceDialogueEditor() {
           <p>
             Edit the waiter’s lines and the player’s choices. The first turn is
             named <code>start</code>. Each choice links to its next turn. An
-            empty choices list ends the conversation.
-            For restaurant branches, keep an All restaurants choice available wherever everyone should be able to continue.
+            empty choices list ends the conversation. For restaurant branches,
+            keep an All restaurants choice available wherever everyone should be
+            able to continue.
           </p>
           <fieldset disabled={busy} className="space-y-4">
             {Object.entries(draft).map(([id, turn]) => {

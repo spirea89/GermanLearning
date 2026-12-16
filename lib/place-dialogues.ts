@@ -4,7 +4,7 @@ export type Dialogue = Record<
   string,
   {
     line: string;
-    choices: { text: string; next: string; restaurantType?: string }[];
+    choices: { text: string; next: string; restaurantType?: string | null }[];
   }
 >;
 
@@ -48,7 +48,7 @@ export function validDialogue(value: unknown): value is Dialogue {
           !!choice.text.trim() &&
           typeof choice.next === 'string' &&
           Object.hasOwn(graph, choice.next) &&
-          (choice.restaurantType === undefined ||
+          (choice.restaurantType == null ||
             restaurantTypes.includes(choice.restaurantType)),
       ),
   );
