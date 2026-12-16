@@ -4,6 +4,7 @@ export type Dialogue = Record<
   string,
   {
     line: string;
+    menuNext?: string;
     choices: { text: string; next: string; restaurantType?: string | null }[];
   }
 >;
@@ -57,6 +58,9 @@ export function validDialogue(value: unknown): value is Dialogue {
     (turn) =>
       typeof turn?.line === 'string' &&
       !!turn.line.trim() &&
+      (turn.menuNext === undefined ||
+        (typeof turn.menuNext === 'string' &&
+          Object.hasOwn(graph, turn.menuNext))) &&
       Array.isArray(turn.choices) &&
       turn.choices.every(
         (choice) =>

@@ -2,15 +2,28 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { RestaurantDishes } from './restaurant-dishes';
+import { CuisineMenuEditor } from './cuisine-menu-editor';
 import { supabase } from '@/lib/supabase';
 import {
   placeTypes,
-  restaurantTypes,
   readDialogue,
   validDialogue,
   type Dialogue,
 } from '@/lib/place-dialogues';
+
+function cleanDialogue(draft: Dialogue): Dialogue {
+  return Object.fromEntries(
+    Object.entries(draft).map(([id, turn]) => [
+      id,
+      {
+        ...turn,
+        choices: turn.choices
+          .filter((choice) => !choice.restaurantType)
+          .map(({ text, next }) => ({ text, next })),
+      },
+    ]),
+  );
+}
 
 export function PlaceDialogueEditor() {
   const [kind, setKind] = useState('restaurant');
@@ -29,7 +42,7 @@ export function PlaceDialogueEditor() {
       if (!error)
         setDraft(
           validDialogue(data?.turns)
-            ? data.turns
+            ? cleanDialogue(data.turns)
             : { start: { line: '', choices: [] } },
         );
     });
@@ -48,7 +61,7 @@ export function PlaceDialogueEditor() {
     setBusy(true);
     const { error } = await supabase
       .from('place_dialogues')
-      .upsert({ kind: key, turns: draft });
+      .upsert({ kind: key, turns: cleanDialogue(draft) });
     setBusy(false);
     setStatus(error?.message ?? 'Conversation saved.');
   }
@@ -60,21 +73,7 @@ export function PlaceDialogueEditor() {
           {
             version: 3,
             kind,
-            turns:
-              kind === 'restaurant'
-                ? Object.fromEntries(
-                    Object.entries(draft).map(([id, turn]) => [
-                      id,
-                      {
-                        ...turn,
-                        choices: turn.choices.map((choice) => ({
-                          ...choice,
-                          restaurantType: choice.restaurantType ?? null,
-                        })),
-                      },
-                    ]),
-                  )
-                : draft,
+            turns: cleanDialogue(draft),
           },
           null,
           2,
@@ -116,7 +115,7 @@ export function PlaceDialogueEditor() {
         )
       )
         return;
-      setDraft(imported.turns);
+      setDraft(cleanDialogue(imported.turns));
       setStatus(
         'Conversation imported into the editor. Review it and select Save conversation to publish.',
       );
@@ -148,7 +147,7 @@ export function PlaceDialogueEditor() {
           ))}
         </select>
       </label>
-      {kind === 'restaurant' && <RestaurantDishes />}
+      {kind === 'restaurant' && <CuisineMenuEditor />}
       {status && <p role="status">{status}</p>}
       {draft !== null && (
         <>
@@ -202,6 +201,26 @@ export function PlaceDialogueEditor() {
                       }
                     />
                   </label>
+                  {kind === 'restaurant' && (
+                    <label className="block">
+                      After a dish is ordered, go to
+                      <select
+                        className="ml-2 rounded border p-2"
+                        value={turn.menuNext ?? ''}
+                        onChange={(event) =>
+                          edit({
+                            ...turn,
+                            menuNext: event.target.value || undefined,
+                          })
+                        }
+                      >
+                        <option value="">Default</option>
+                        {Object.keys(draft).map((key) => (
+                          <option key={key}>{key}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   {turn.choices.map((choice, index) => {
                     const change = (value: typeof choice) =>
                       edit({
@@ -225,29 +244,6 @@ export function PlaceDialogueEditor() {
                             }
                           />
                         </label>
-                        {kind === 'restaurant' && (
-                          <label>
-                            Show for restaurant type
-                            <select
-                              className="block rounded border p-2"
-                              value={choice.restaurantType ?? ''}
-                              onChange={(event) =>
-                                change({
-                                  ...choice,
-                                  restaurantType:
-                                    event.target.value || undefined,
-                                })
-                              }
-                            >
-                              <option value="">All restaurants</option>
-                              {restaurantTypes.map((type) => (
-                                <option key={type} value={type}>
-                                  {type.replaceAll('_', ' ')}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                        )}
                         <label>
                           Next turn{' '}
                           <select
@@ -295,7 +291,8 @@ export function PlaceDialogueEditor() {
                       disabled={Object.entries(draft).some(
                         ([key, item]) =>
                           key !== id &&
-                          item.choices.some((choice) => choice.next === id),
+                          (item.menuNext === id ||
+                            item.choices.some((choice) => choice.next === id)),
                       )}
                       onClick={() =>
                         setDraft(

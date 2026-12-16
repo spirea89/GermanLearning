@@ -2,7 +2,18 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { supabase } from '@/lib/supabase';
+import {
+  readCuisineMenus,
+  validMenus,
+  type CuisineMenu,
+} from '@/lib/cuisine-menus';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from '@/components/ui/dialog';
 import {
   placeTypes,
   readDialogue,
@@ -11,21 +22,9 @@ import {
 } from '@/lib/place-dialogues';
 
 type Point = { lat: number; lon: number };
-type Place = Point & {
+type Place = {
   id: string;
   name: string;
-  cuisine?: string;
-  types?: string[];
-};
-const practiceDishes: Record<string, string[]> = {
-  italian_restaurant: ['Pasta mit Tomatensoße', 'Risotto mit Pilzen'],
-  pizza_restaurant: ['Pizza Margherita', 'Pizza mit Pilzen'],
-  mexican_restaurant: ['Tacos mit Bohnen', 'Enchiladas'],
-  japanese_restaurant: ['Gemüse-Ramen', 'Sushi'],
-  indian_restaurant: ['Dal mit Reis', 'Gemüsecurry'],
-  chinese_restaurant: ['Gebratene Nudeln', 'Reis mit Gemüse'],
-  steak_house: ['Rindersteak mit Kartoffeln', 'Gegrilltes Gemüse'],
-  seafood_restaurant: ['Gegrillter Fisch', 'Garnelen mit Reis'],
 };
 const vienna = { lat: 48.208, lon: 16.373 };
 const categories = [
@@ -129,12 +128,10 @@ export function PlaceGame({ close }: { close: () => void }) {
   const [locationStatus, setLocationStatus] = useState('');
   const [place, setPlace] = useState('');
   const [selectedId, setSelectedId] = useState('');
-  const [cuisine, setCuisine] = useState('');
-  const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
-  const [verified, setVerified] = useState<{
-    dishes: string[];
-    source_url: string;
-  } | null>(null);
+  const [menus, setMenus] = useState<CuisineMenu[]>([]);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuCuisine, setMenuCuisine] = useState('');
+  const [menuStatus, setMenuStatus] = useState('');
   const [dialogueKind, setDialogueKind] = useState<string>('restaurant');
   const selectionRequest = useRef(0);
   const [attempt, setAttempt] = useState(0);
@@ -165,7 +162,7 @@ export function PlaceGame({ close }: { close: () => void }) {
         map.current.setCenter(point);
         setMaps(sdk);
         const result = await sdk.places.Place.searchNearby({
-          fields: ['id', 'displayName', 'location', 'primaryType', 'types'],
+          fields: ['id', 'displayName', 'location'],
           locationRestriction: { center: point, radius: 1200 },
           includedTypes: categories[category],
           maxResultCount: 20,
@@ -178,10 +175,6 @@ export function PlaceGame({ close }: { close: () => void }) {
                 {
                   id: item.id,
                   name: item.displayName,
-                  cuisine: item.primaryType,
-                  types: item.types,
-                  lat: item.location.lat(),
-                  lon: item.location.lng(),
                 },
               ]
             : [],
@@ -209,7 +202,7 @@ export function PlaceGame({ close }: { close: () => void }) {
       const item = places.find((result) => result.id === event.placeId);
       event.stop();
       if (item) {
-        select(item.name, kind, item.id, item.cuisine, item.types);
+        select(item.name, kind, item.id);
         return;
       }
       const request = ++selectionRequest.current;
@@ -217,7 +210,7 @@ export function PlaceGame({ close }: { close: () => void }) {
       setPlace('');
       setDialogueStatus('Loading selected place…');
       void details
-        .fetchFields({ fields: ['displayName', 'types', 'primaryType'] })
+        .fetchFields({ fields: ['displayName', 'types'] })
         .then(() => {
           if (request !== selectionRequest.current) return;
           const index = categories.findIndex((types) =>
@@ -228,8 +221,6 @@ export function PlaceGame({ close }: { close: () => void }) {
               details.displayName || 'Selected place',
               placeTypes[index][0],
               event.placeId,
-              details.primaryType,
-              details.types,
             );
           else
             setDialogueStatus(
@@ -300,35 +291,13 @@ export function PlaceGame({ close }: { close: () => void }) {
     return () => {
       active = false;
     };
-  }, [place, dialogueKind, attempt, cuisine]);
-  useEffect(() => {
-    if (!selectedId || dialogueKind !== 'restaurant') return;
-    let active = true;
-    void supabase
-      .from('restaurant_dishes')
-      .select('dishes,source_url')
-      .eq('place_id', selectedId)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (active && data) setVerified(data);
-      });
-    return () => {
-      active = false;
-    };
-  }, [selectedId, dialogueKind]);
-  function select(
-    name: string,
-    selectedKind: string = kind,
-    id = '',
-    primaryType = '',
-    types: string[] = [],
-  ) {
+  }, [place, dialogueKind, attempt]);
+  function select(name: string, selectedKind: string = kind, id = '') {
     selectionRequest.current++;
-    if (id !== selectedId || selectedKind !== dialogueKind) setVerified(null);
     setPlace(name);
     setSelectedId(id);
-    setCuisine(primaryType);
-    setSelectedTypes(types);
+    setMenuOpen(false);
+    setMenuCuisine('');
     setDialogueKind(selectedKind);
     setTurn('start');
     setHistory([]);
@@ -337,26 +306,28 @@ export function PlaceGame({ close }: { close: () => void }) {
     setAttempt((value) => value + 1);
   }
   const step = dialogue?.[turn];
-  const visibleChoices =
-    step?.choices.filter(
-      (choice) =>
-        dialogueKind !== 'restaurant' ||
-        !choice.restaurantType ||
-        choice.restaurantType === cuisine ||
-        selectedTypes.includes(choice.restaurantType),
-    ) ?? [];
-  const menu =
-    dialogueKind === 'restaurant' && turn === 'food' && visibleChoices[0];
-  const hasTaggedChoices = step?.choices.some((choice) =>
-    Boolean(choice.restaurantType),
-  );
-  const dishes = hasTaggedChoices
-    ? undefined
-    : (verified?.dishes ?? practiceDishes[cuisine]);
   const choices =
-    menu && dishes?.length
-      ? dishes.map((dish) => ({ text: `${dish}, bitte.`, next: menu.next }))
-      : visibleChoices;
+    step?.choices.filter((choice) => !choice.restaurantType) ?? [];
+  const menuNext =
+    step?.menuNext ??
+    (turn === 'food'
+      ? ['served', 'bill'].find((id) => dialogue && Object.hasOwn(dialogue, id))
+      : undefined);
+  const menu = dialogueKind === 'restaurant' && Boolean(menuNext);
+  function openMenu() {
+    setMenuOpen(true);
+    if (menus.length) return;
+    setMenuStatus('Loading menus…');
+    void readCuisineMenus().then(({ data, error }) => {
+      if (!error && validMenus(data?.menus)) {
+        setMenus(data.menus);
+        setMenuStatus('');
+      } else
+        setMenuStatus(
+          'Could not load the catalog. Close the menu and try again.',
+        );
+    });
+  }
   return (
     <section className="mx-auto max-w-6xl space-y-4 px-5 py-8">
       <Button variant="outline" onClick={close}>
@@ -434,9 +405,7 @@ export function PlaceGame({ close }: { close: () => void }) {
           <Button
             key={item.id}
             variant="outline"
-            onClick={() =>
-              select(item.name, kind, item.id, item.cuisine, item.types)
-            }
+            onClick={() => select(item.name, kind, item.id)}
           >
             {index + 1}. {item.name}
           </Button>
@@ -450,11 +419,6 @@ export function PlaceGame({ close }: { close: () => void }) {
       {place && (
         <article className="space-y-4 rounded-xl border bg-white p-5">
           <h2 className="text-xl font-semibold">{place}</h2>
-          {dialogueKind === 'restaurant' &&
-            cuisine &&
-            cuisine !== 'restaurant' && (
-              <p className="capitalize">{cuisine.replaceAll('_', ' ')}</p>
-            )}
           {selectedId && (
             <div className="space-y-2">
               <a
@@ -487,22 +451,56 @@ export function PlaceGame({ close }: { close: () => void }) {
                 {step.line}
               </p>
               <div className="flex flex-wrap gap-2">
-                {menu &&
-                  !hasTaggedChoices &&
-                  (verified ? (
-                    <a
-                      className="basis-full underline"
-                      href={verified.source_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      Verified dishes · menu source
-                    </a>
-                  ) : (
-                    <p className="basis-full text-sm">
-                      Practice dishes · examples
-                    </p>
-                  ))}
+                {menu && (
+                  <Button onClick={openMenu}>Choose cuisine and order</Button>
+                )}
+                <Dialog open={menuOpen} onOpenChange={setMenuOpen}>
+                  <DialogContent className="max-h-[85vh] overflow-y-auto">
+                    <DialogHeader>
+                      <DialogTitle>Choose your cuisine</DialogTitle>
+                      <DialogDescription>
+                        Pick a dish from a practice menu to continue the
+                        conversation.
+                      </DialogDescription>
+                    </DialogHeader>
+                    {menuStatus && <p role="status">{menuStatus}</p>}
+                    <label className="block">
+                      Cuisine
+                      <select
+                        className="block w-full rounded border p-2"
+                        value={menuCuisine}
+                        onChange={(event) => setMenuCuisine(event.target.value)}
+                      >
+                        <option value="">Select a cuisine</option>
+                        {menus.map(({ cuisine }) => (
+                          <option key={cuisine}>{cuisine}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      {menus
+                        .find(({ cuisine }) => cuisine === menuCuisine)
+                        ?.dishes.map((dish) => (
+                          <Button
+                            key={dish}
+                            variant="outline"
+                            onClick={() => {
+                              if (!menuNext) return;
+                              setHistory([
+                                ...history,
+                                { speaker: 'Kellner', line: step.line },
+                                { speaker: 'Du', line: `${dish}, bitte.` },
+                              ]);
+                              setTurn(menuNext);
+                              setMenuOpen(false);
+                            }}
+                          >
+                            {dish}
+                          </Button>
+                        ))}
+                    </div>
+                  </DialogContent>
+                </Dialog>
                 {choices.map((choice, index) => (
                   <Button
                     key={index}
@@ -525,17 +523,9 @@ export function PlaceGame({ close }: { close: () => void }) {
                     {choice.text}
                   </Button>
                 ))}
-                {!choices.length && (
+                {!choices.length && !menu && (
                   <Button
-                    onClick={() =>
-                      select(
-                        place,
-                        dialogueKind,
-                        selectedId,
-                        cuisine,
-                        selectedTypes,
-                      )
-                    }
+                    onClick={() => select(place, dialogueKind, selectedId)}
                   >
                     Start again
                   </Button>
