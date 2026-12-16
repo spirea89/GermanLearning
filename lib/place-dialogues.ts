@@ -16,6 +16,22 @@ export const placeTypes = [
 ] as const;
 
 export const restaurantTypes = [
+  'asian_restaurant',
+  'asian_fusion_restaurant',
+  'fine_dining_restaurant',
+  'fusion_restaurant',
+  'ramen_restaurant',
+  'korean_restaurant',
+  'vietnamese_restaurant',
+  'vegan_restaurant',
+  'vegetarian_restaurant',
+  'mediterranean_restaurant',
+  'spanish_restaurant',
+  'lebanese_restaurant',
+  'breakfast_restaurant',
+  'brunch_restaurant',
+  'buffet_restaurant',
+  'fast_food_restaurant',
   'italian_restaurant',
   'pizza_restaurant',
   'mexican_restaurant',
@@ -31,7 +47,7 @@ export const restaurantTypes = [
   'turkish_restaurant',
   'greek_restaurant',
   'french_restaurant',
-];
+].sort();
 
 export function validDialogue(value: unknown): value is Dialogue {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
