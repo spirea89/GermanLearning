@@ -42,6 +42,21 @@ const lines = new Set([
 const directory = 'dist/client/restaurant-audio';
 await mkdir(directory, { recursive: true });
 const objectUrl = (id) => `${url}/storage/v1/object/restaurant-audio/${id}.mp3`;
+const storageHeaders = {
+  apikey: storageKey,
+  ...(storageKey.startsWith('sb_secret_') ? {} : { Authorization: `Bearer ${storageKey}` }),
+};
+async function checkStorage(response, operation) {
+  if (response.ok) return;
+  const body = await response.json().catch(() => null);
+  const code = body?.code ?? body?.error;
+  const detail = typeof code === 'string' && /^[a-zA-Z0-9_ ]{1,60}$/.test(code) ? ` · ${code}` : '';
+  throw Error(`Supabase ${operation} failed (HTTP ${response.status}${detail}).`);
+}
+await checkStorage(await fetch(`${url}/storage/v1/bucket/restaurant-audio`, {
+  headers: storageHeaders,
+  signal: AbortSignal.timeout(15000),
+}), 'audio bucket access');
 const manifest = Object.create(null);
 const missing = [];
 for (const line of lines) {
@@ -91,15 +106,13 @@ for (const { line, id } of missing) {
   const upload = await fetch(objectUrl(id), {
     method: 'POST',
     headers: {
-      apikey: storageKey,
-      ...(storageKey.startsWith('sb_secret_') ? {} : { Authorization: `Bearer ${storageKey}` }),
+      ...storageHeaders,
       'Content-Type': 'audio/mpeg',
       'x-upsert': 'true',
     },
     body: await response.arrayBuffer(),
     signal: AbortSignal.timeout(30000),
   });
-  if (!upload.ok)
-    throw Error(`Could not save audio in Supabase (HTTP ${upload.status}).`);
+  await checkStorage(upload, 'audio upload');
 }
 await writeFile(`${directory}/index.json`, JSON.stringify(manifest));
