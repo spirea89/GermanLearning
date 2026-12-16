@@ -470,7 +470,7 @@ export default function PracticePage() {
           startNounCases={startNounCases}
         />
         <section className="mx-auto grid max-w-6xl gap-5 px-5 pb-10 md:grid-cols-2 md:px-8">
-          <GameCard title="Talk to a Waiter" meta="A1 · Conversation" description="Find a restaurant on the map and practise speaking with a waiter.">
+          <GameCard title="Explore Nearby" meta="A1 · Conversation" description="Explore real places on the map and practise everyday German. Tap a restaurant to get started.">
             <Button onClick={() => setPlaceGame(true)}>Open map</Button>
           </GameCard>
           {conjugationGames.map(({key, title}) => (
