@@ -2,7 +2,10 @@ import { supabase } from './supabase';
 
 export type Dialogue = Record<
   string,
-  { line: string; choices: { text: string; next: string }[] }
+  {
+    line: string;
+    choices: { text: string; next: string; restaurantType?: string }[];
+  }
 >;
 
 export const placeTypes = [
@@ -11,12 +14,6 @@ export const placeTypes = [
   ['mall', 'Shopping malls'],
   ['supermarket', 'Grocery shops'],
 ] as const;
-
-export function dialogueKey(kind: string, restaurantType: string) {
-  return kind === 'restaurant' && restaurantType
-    ? `restaurant:${restaurantType}`
-    : kind;
-}
 
 export const restaurantTypes = [
   'italian_restaurant',
@@ -28,6 +25,12 @@ export const restaurantTypes = [
   'steak_house',
   'seafood_restaurant',
   'austrian_restaurant',
+  'german_restaurant',
+  'sushi_restaurant',
+  'thai_restaurant',
+  'turkish_restaurant',
+  'greek_restaurant',
+  'french_restaurant',
 ];
 
 export function validDialogue(value: unknown): value is Dialogue {
@@ -44,7 +47,9 @@ export function validDialogue(value: unknown): value is Dialogue {
           typeof choice?.text === 'string' &&
           !!choice.text.trim() &&
           typeof choice.next === 'string' &&
-          Object.hasOwn(graph, choice.next),
+          Object.hasOwn(graph, choice.next) &&
+          (choice.restaurantType === undefined ||
+            restaurantTypes.includes(choice.restaurantType)),
       ),
   );
 }

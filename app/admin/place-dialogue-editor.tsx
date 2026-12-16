@@ -6,7 +6,6 @@ import { RestaurantDishes } from './restaurant-dishes';
 import { supabase } from '@/lib/supabase';
 import {
   placeTypes,
-  dialogueKey,
   restaurantTypes,
   readDialogue,
   validDialogue,
@@ -15,8 +14,7 @@ import {
 
 export function PlaceDialogueEditor() {
   const [kind, setKind] = useState('restaurant');
-  const [restaurantType, setRestaurantType] = useState('');
-  const key = dialogueKey(kind, restaurantType);
+  const key = kind;
   const [draft, setDraft] = useState<Dialogue | null>(null);
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
@@ -60,10 +58,8 @@ export function PlaceDialogueEditor() {
       [
         JSON.stringify(
           {
-            version: 2,
+            version: 3,
             kind,
-            restaurantType:
-              kind === 'restaurant' ? restaurantType || null : null,
             turns: draft,
           },
           null,
@@ -90,14 +86,13 @@ export function PlaceDialogueEditor() {
       }
       const imported = JSON.parse((await file.text()).replace(/^\uFEFF/, ''));
       if (
-        ![1, 2].includes(imported?.version) ||
+        ![1, 2, 3].includes(imported?.version) ||
         imported.kind !== kind ||
-        (imported.version === 1 ? '' : (imported.restaurantType ?? '')) !==
-          (kind === 'restaurant' ? restaurantType : '') ||
+        Boolean(imported.restaurantType) ||
         !validDialogue(imported.turns)
       ) {
         setStatus(
-          'Use an export that matches the selected place and restaurant type. Every choice must link to an existing turn.',
+          'Use a shared conversation export for the selected place type. Every choice must link to an existing turn.',
         );
         return;
       }
@@ -129,7 +124,6 @@ export function PlaceDialogueEditor() {
           value={kind}
           disabled={busy}
           onChange={(event) => {
-            setRestaurantType('');
             setKind(event.target.value);
           }}
         >
@@ -140,57 +134,10 @@ export function PlaceDialogueEditor() {
           ))}
         </select>
       </label>
-      {kind === 'restaurant' && (
-        <label className="block">
-          Restaurant type
-          <select
-            className="ml-3 rounded-lg border px-3 py-2"
-            value={restaurantType}
-            disabled={busy}
-            onChange={(event) => setRestaurantType(event.target.value)}
-          >
-            <option value="">All restaurants (fallback)</option>
-            {restaurantTypes.map((type) => (
-              <option key={type} value={type}>
-                {type.replaceAll('_', ' ')}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
       {kind === 'restaurant' && <RestaurantDishes />}
       {status && <p role="status">{status}</p>}
       {draft !== null && (
         <>
-          {kind === 'restaurant' && restaurantType && (
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={async () => {
-                if (
-                  !window.confirm(
-                    'Replace the editor draft with the general restaurant script?',
-                  )
-                )
-                  return;
-                setBusy(true);
-                try {
-                  const { data } = await readDialogue('restaurant');
-                  if (validDialogue(data?.turns)) {
-                    setDraft(data.turns);
-                    setStatus(
-                      'General script copied into the editor. Edit it and save to publish this restaurant type.',
-                    );
-                  } else
-                    setStatus('Could not load the general restaurant script.');
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              Copy general restaurant script
-            </Button>
-          )}
           <div className="flex flex-wrap gap-2">
             <input
               ref={fileInput}
@@ -222,6 +169,7 @@ export function PlaceDialogueEditor() {
             Edit the waiter’s lines and the player’s choices. The first turn is
             named <code>start</code>. Each choice links to its next turn. An
             empty choices list ends the conversation.
+            For restaurant branches, keep an All restaurants choice available wherever everyone should be able to continue.
           </p>
           <fieldset disabled={busy} className="space-y-4">
             {Object.entries(draft).map(([id, turn]) => {
@@ -262,6 +210,29 @@ export function PlaceDialogueEditor() {
                             }
                           />
                         </label>
+                        {kind === 'restaurant' && (
+                          <label>
+                            Show for restaurant type
+                            <select
+                              className="block rounded border p-2"
+                              value={choice.restaurantType ?? ''}
+                              onChange={(event) =>
+                                change({
+                                  ...choice,
+                                  restaurantType:
+                                    event.target.value || undefined,
+                                })
+                              }
+                            >
+                              <option value="">All restaurants</option>
+                              {restaurantTypes.map((type) => (
+                                <option key={type} value={type}>
+                                  {type.replaceAll('_', ' ')}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        )}
                         <label>
                           Next turn{' '}
                           <select
