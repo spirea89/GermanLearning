@@ -23,10 +23,6 @@ import {
 } from '@/lib/place-dialogues';
 
 type Point = { lat: number; lon: number };
-type Place = {
-  id: string;
-  name: string;
-};
 const vienna = { lat: 48.208, lon: 16.373 };
 const categories = [
   ['restaurant'],
@@ -58,17 +54,7 @@ type Maps = {
         primaryType?: string;
         fetchFields(options: { fields: string[] }): Promise<unknown>;
       };
-      searchNearby(request: object): Promise<{
-        places: {
-          id: string;
-          displayName: string;
-          primaryType?: string;
-          types?: string[];
-          location: { lat(): number; lng(): number } | null;
-        }[];
-      }>;
     };
-    SearchNearbyRankPreference: { DISTANCE: string };
   };
 };
 let loadingMaps: Promise<Maps> | undefined;
@@ -122,11 +108,7 @@ export function PlaceGame({ close }: { close: () => void }) {
   const voice = useRestaurantAudio();
   const [center, setCenter] = useState<Point>(vienna);
   const [local, setLocal] = useState(false);
-  const [zoom, setZoom] = useState(13);
-  const [category, setCategory] = useState(0);
-  const [places, setPlaces] = useState<Place[]>([]);
   const [status, setStatus] = useState('');
-  const [lookupAttempt, setLookupAttempt] = useState(0);
   const [locationStatus, setLocationStatus] = useState('');
   const [place, setPlace] = useState('');
   const [selectedId, setSelectedId] = useState('');
@@ -143,16 +125,14 @@ export function PlaceGame({ close }: { close: () => void }) {
     [],
   );
   const [dialogueStatus, setDialogueStatus] = useState('');
-  const kind = placeTypes[category][0];
   const mapElement = useRef<HTMLDivElement>(null);
   const map = useRef<GoogleMap | null>(null);
   const [maps, setMaps] = useState<Maps | null>(null);
   useEffect(() => {
     let active = true;
-    setPlaces([]);
-    setStatus('Searching nearby places…');
+    setStatus('Loading map…');
     void loadMaps()
-      .then(async (sdk) => {
+      .then((sdk) => {
         if (!active || !mapElement.current) return;
         const point = { lat: center.lat, lng: center.lon };
         map.current ??= new sdk.Map(mapElement.current, {
@@ -163,50 +143,22 @@ export function PlaceGame({ close }: { close: () => void }) {
         });
         map.current.setCenter(point);
         setMaps(sdk);
-        const result = await sdk.places.Place.searchNearby({
-          fields: ['id', 'displayName', 'location'],
-          locationRestriction: { center: point, radius: 1200 },
-          includedTypes: categories[category],
-          maxResultCount: 20,
-          rankPreference: sdk.places.SearchNearbyRankPreference.DISTANCE,
-        });
-        if (!active) return;
-        const nearby = result.places.flatMap((item) =>
-          item.location
-            ? [
-                {
-                  id: item.id,
-                  name: item.displayName,
-                },
-              ]
-            : [],
-        );
-        setPlaces(nearby);
-        setStatus(nearby.length ? '' : 'No mapped places of this type nearby.');
+        setStatus('');
       })
       .catch(() => {
         if (active)
-          setStatus(
-            'Nearby places are temporarily unavailable. You can still practise below.',
-          );
+          setStatus('The map could not load. Reopen this game to try again.');
       });
     return () => {
       active = false;
     };
-  }, [center, category, lookupAttempt]);
-  useEffect(() => {
-    map.current?.setZoom(zoom);
-  }, [maps, zoom]);
+  }, [center]);
   useEffect(() => {
     if (!maps || !map.current) return;
     const listener = map.current.addListener('click', (event) => {
       if (!event.placeId) return;
-      const item = places.find((result) => result.id === event.placeId);
       event.stop();
-      if (item) {
-        select(item.name, kind, item.id);
-        return;
-      }
+      voice.stop();
       const request = ++selectionRequest.current;
       const details = new maps.places.Place({ id: event.placeId });
       setPlace('');
@@ -232,12 +184,12 @@ export function PlaceGame({ close }: { close: () => void }) {
         .catch(() => {
           if (request === selectionRequest.current)
             setDialogueStatus(
-              'Could not load this place. Try tapping it again or choose from the list.',
+              'Could not load this place. Try tapping it again.',
             );
         });
     });
     return () => listener.remove();
-  }, [maps, places, kind]);
+  }, [maps]);
   useEffect(() => {
     if (!maps || !map.current || !local) return;
     const locationMarker = new maps.Marker({
@@ -265,7 +217,7 @@ export function PlaceGame({ close }: { close: () => void }) {
       ({ coords }) => {
         setCenter({ lat: coords.latitude, lon: coords.longitude });
         setLocal(true);
-        setZoom(13);
+
         setLocationStatus('');
       },
       () =>
@@ -294,7 +246,7 @@ export function PlaceGame({ close }: { close: () => void }) {
       active = false;
     };
   }, [place, dialogueKind, attempt]);
-  function select(name: string, selectedKind: string = kind, id = '') {
+  function select(name: string, selectedKind: string, id = '') {
     voice.stop();
     selectionRequest.current++;
     setPlace(name);
@@ -348,25 +300,11 @@ export function PlaceGame({ close }: { close: () => void }) {
           onClick={() => {
             setLocal(false);
             setCenter(vienna);
-            setZoom(13);
+
             setLocationStatus('');
           }}
         >
           Explore Vienna
-        </Button>
-        <Button
-          variant="outline"
-          aria-label="Zoom out"
-          onClick={() => setZoom(Math.max(2, zoom - 1))}
-        >
-          −
-        </Button>
-        <Button
-          variant="outline"
-          aria-label="Zoom in"
-          onClick={() => setZoom(Math.min(17, zoom + 1))}
-        >
-          +
         </Button>
       </div>
       <p className="text-sm">
@@ -374,24 +312,7 @@ export function PlaceGame({ close }: { close: () => void }) {
         Lernzeit does not save it.
       </p>
       {locationStatus && <p role="status">{locationStatus}</p>}
-      <div className="flex flex-wrap gap-2">
-        {placeTypes.map(([key, title], index) => (
-          <Button
-            key={key}
-            aria-pressed={category === index}
-            variant={category === index ? 'default' : 'outline'}
-            onClick={() => {
-              selectionRequest.current++;
-              setPlace('');
-              setDialogueStatus('');
-              setCategory(index);
-              setZoom(13);
-            }}
-          >
-            {title}
-          </Button>
-        ))}
-      </div>
+      <p>Tap a restaurant on the map to start a conversation.</p>
       <div
         ref={mapElement}
         className="h-80 overflow-hidden rounded-xl border bg-slate-200"
@@ -399,30 +320,6 @@ export function PlaceGame({ close }: { close: () => void }) {
       />
       {status && <p role="status">{status}</p>}
       {!place && dialogueStatus && <p role="status">{dialogueStatus}</p>}
-      {status.startsWith('Nearby places are temporarily unavailable') && (
-        <Button
-          variant="outline"
-          onClick={() => setLookupAttempt((value) => value + 1)}
-        >
-          Retry nearby places
-        </Button>
-      )}
-      <div className="flex flex-wrap gap-2">
-        {places.map((item, index) => (
-          <Button
-            key={item.id}
-            variant="outline"
-            onClick={() => select(item.name, kind, item.id)}
-          >
-            {index + 1}. {item.name}
-          </Button>
-        ))}
-        {kind === 'restaurant' && (
-          <Button onClick={() => select('Übungsrestaurant')}>
-            Practise at a sample restaurant
-          </Button>
-        )}
-      </div>
       {place && (
         <article className="space-y-4 rounded-xl border bg-white p-5">
           <h2 className="text-xl font-semibold">{place}</h2>
