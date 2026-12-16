@@ -82,8 +82,12 @@ for (const { line, id } of missing) {
       signal: AbortSignal.timeout(30000),
     },
   );
-  if (!response.ok)
-    throw Error(`ElevenLabs generation failed (HTTP ${response.status}).`);
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    const code = body?.detail?.status ?? body?.detail?.code;
+    const diagnostic = typeof code === 'string' && /^[a-z_]{1,80}$/.test(code) ? ` · ${code}` : '';
+    throw Error(`ElevenLabs generation failed (HTTP ${response.status}${diagnostic}).`);
+  }
   const upload = await fetch(objectUrl(id), {
     method: 'POST',
     headers: {
