@@ -26,6 +26,13 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build:pages
+      - name: Generate German restaurant audio
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          SUPABASE_AUDIO_WRITE_KEY: ${{ secrets.SUPABASE_AUDIO_WRITE_KEY }}
+          ELEVENLABS_GERMAN_VOICE_ID: ${{ vars.ELEVENLABS_GERMAN_VOICE_ID }}
+        run: node scripts/generate-restaurant-audio.mjs
+        continue-on-error: true
       - name: Configure Google Maps browser key
         env:
           GOOGLE_MAPS: ${{ secrets.GOOGLE_MAPS }}

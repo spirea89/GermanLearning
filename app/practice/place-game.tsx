@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { useRestaurantAudio } from './use-restaurant-audio';
 import {
   readCuisineMenus,
   validMenus,
@@ -118,6 +119,7 @@ function loadMaps() {
 }
 
 export function PlaceGame({ close }: { close: () => void }) {
+  const voice = useRestaurantAudio();
   const [center, setCenter] = useState<Point>(vienna);
   const [local, setLocal] = useState(false);
   const [zoom, setZoom] = useState(13);
@@ -293,6 +295,7 @@ export function PlaceGame({ close }: { close: () => void }) {
     };
   }, [place, dialogueKind, attempt]);
   function select(name: string, selectedKind: string = kind, id = '') {
+    voice.stop();
     selectionRequest.current++;
     setPlace(name);
     setSelectedId(id);
@@ -306,6 +309,10 @@ export function PlaceGame({ close }: { close: () => void }) {
     setAttempt((value) => value + 1);
   }
   const step = dialogue?.[turn];
+  function speakReply(reply: string, next: string) {
+    if (voice.enabled && dialogueKind === 'restaurant')
+      voice.play(reply, dialogue?.[next]?.line ?? '');
+  }
   const choices =
     step?.choices.filter((choice) => !choice.restaurantType) ?? [];
   const menuNext =
@@ -439,9 +446,28 @@ export function PlaceGame({ close }: { close: () => void }) {
             <p role="status">{dialogueStatus}</p>
           ) : (
             <>
+              {dialogueKind === 'restaurant' && voice.ready && (
+                <Button
+                  variant="outline"
+                  aria-pressed={voice.enabled}
+                  onClick={() => {
+                    voice.setEnabled(!voice.enabled);
+                    if (voice.enabled) voice.stop();
+                    else voice.play(step.line);
+                  }}
+                >
+                  {voice.enabled ? 'Turn voice off' : 'Turn voice on'}
+                </Button>
+              )}
+              {voice.notice && <p role="status">{voice.notice}</p>}
               {history.map(({ speaker, line }, index) => (
                 <p key={index}>
                   <strong>{speaker}:</strong> {line}
+                  {voice.hasClip(line) && (
+                    <Button variant="ghost" onClick={() => voice.play(line)}>
+                      Listen
+                    </Button>
+                  )}
                 </p>
               ))}
               <p aria-live="polite">
@@ -450,6 +476,11 @@ export function PlaceGame({ close }: { close: () => void }) {
                 </strong>{' '}
                 {step.line}
               </p>
+              {voice.hasClip(step.line) && (
+                <Button variant="outline" onClick={() => voice.play(step.line)}>
+                  Listen to waiter
+                </Button>
+              )}
               <div className="flex flex-wrap gap-2">
                 {menu && (
                   <Button onClick={openMenu}>Choose cuisine and order</Button>
@@ -491,6 +522,7 @@ export function PlaceGame({ close }: { close: () => void }) {
                                 { speaker: 'Kellner', line: step.line },
                                 { speaker: 'Du', line: `${dish}, bitte.` },
                               ]);
+                              speakReply(`${dish}, bitte.`, menuNext);
                               setTurn(menuNext);
                               setMenuOpen(false);
                             }}
@@ -517,6 +549,7 @@ export function PlaceGame({ close }: { close: () => void }) {
                         },
                         { speaker: 'Du', line: choice.text },
                       ]);
+                      speakReply(choice.text, choice.next);
                       setTurn(choice.next);
                     }}
                   >
